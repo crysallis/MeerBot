@@ -1,5 +1,6 @@
 const { SlashCommandBuilder, EmbedBuilder, MessageFlags } = require('discord.js');
 const { getRecentCodes } = require('../utils/handlers/promoCodeHandler');
+const { enforcePermissions } = require('../utils/permissions');
 
 const PROMO_CHANNEL_ID = '1229551249209430066';
 
@@ -9,6 +10,7 @@ module.exports = {
     .setDescription('Lists the last 10 AFK Journey promo codes'),
 
   async execute(interaction) {
+    if (!(await enforcePermissions(interaction, 'promocodes', null))) return;
     const codes = getRecentCodes(10);
 
     const embed = new EmbedBuilder()

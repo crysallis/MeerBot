@@ -149,6 +149,12 @@ const COMMANDS = {
             { name: '/titles titlename:', desc: 'Look up a title and get jump links to every post that explains how to earn it. Only you see the reply.' },
         ],
     },
+    promocodes: {
+        description: 'The latest AFK Journey promo codes.',
+        subcommands: [
+            { name: '/promocodes', desc: 'Lists the last 10 promo codes posted in the promo codes channel, with the date each was posted. Only you see the reply.' },
+        ],
+    },
     afkstage: {
         description: 'Find the AFK stages post(s) for a stage.',
         subcommands: [
@@ -321,6 +327,7 @@ module.exports = {
             note: 'Add · view · delete notes on members',
             pearlbazaar: 'Pearl Bazaar price scan',
             titles: 'Look up a title, get links to the posts explaining it',
+            promocodes: 'The last 10 promo codes',
             afkstage: 'Look up an AFK stage, get links to the posts about it',
             review: 'list · approve · merge · remove · return',
             afk: 'Set · clear · list AFK status',
