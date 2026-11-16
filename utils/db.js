@@ -61,10 +61,10 @@ for (const [col, ddl] of [
     if (!warbandCols.has(col)) db.exec(ddl);
 }
 
-// Seed guilds + backfill the known warbands' guild_id (idempotent). RKF Frop's
-// own warbands aren't seeded here since the miner can't scan that guild to
-// discover them · add via the admin panel once known.
-const SEED_GUILDS = ['RKF RiffRaff', 'RKF Frop'];
+// Seed guilds + backfill the known warbands' guild_id (idempotent). RKF Black Bulls'
+// (formerly RKF Frop) own warbands aren't seeded here since the miner can't scan that
+// guild to discover them · add via the admin panel once known.
+const SEED_GUILDS = ['RKF RiffRaff', 'RKF Black Bulls'];
 for (const name of SEED_GUILDS) {
     db.prepare('INSERT OR IGNORE INTO guilds (name) VALUES (?)').run(name);
 }

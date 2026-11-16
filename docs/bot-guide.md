@@ -6,7 +6,7 @@ This is not a command list -- MeerBot already has the full command list separate
 
 ## What MeerBot is
 
-MeerBot is the Discord bot for the AFK Journey guild RiffRaff (and its sister guild Frop). It reads guild data from regular in-game scans and exposes it as slash commands -- stats, member lookups, AFK tracking, event coordination -- plus some things it does automatically in the background, not as commands.
+MeerBot is the Discord bot for the AFK Journey guild RiffRaff (and its sister guilds Black Bulls and Frop). It reads guild data from regular in-game scans and exposes it as slash commands -- stats, member lookups, AFK tracking, event coordination -- plus some things it does automatically in the background, not as commands.
 
 ## Things the bot does automatically (not slash commands)
 
@@ -28,16 +28,16 @@ If a channel has been given a description explaining what it's for, that shows u
 
 Both require logging in with Discord, but the bar is different for each:
 
-- **riffraff.meerbot.dev** -- a stats website with guild leaderboards, member stats, and charts. Any member of RKF RiffRaff or RKF Frop can log in and view it.
+- **riffraff.meerbot.dev** -- a stats website with guild leaderboards, member stats, and charts. Any member of RKF RiffRaff or RKF Black Bulls can log in and view it.
 - **admin.meerbot.dev** -- the admin panel, used by guild leadership to configure the bot (channels, permissions, scheduled posts, etc). Requires holding a Riff, Raff, or RiffRaffian role specifically -- not something a regular member would have access to.
 
 ## Guild structure
 
-There are two top-level guilds on this server: **RKF RiffRaff** and **RKF Frop**. They're separate guilds with separate membership.
+There are three top-level guilds on this server: **RKF RiffRaff**, **RKF Black Bulls** and **RKF Frop**. Black Bulls used to be called Frop, but the name was reused: today's RKF Frop is a different, newer guild, so don't treat the two names as the same thing. They're separate guilds with separate membership.
 
-RKF RiffRaff is split into three **warbands**: RiffRaff, Kingdom, and Sobaquitos. A warband is a sub-group within the guild -- every RiffRaff member belongs to exactly one warband. Frop has its own warbands too (Penguins, Frog).
+RKF RiffRaff is split into three **warbands**: RiffRaff, Kingdom, and Sobaquitos. A warband is a sub-group within the guild -- every RiffRaff member belongs to exactly one warband. Black Bulls has its own warband too (Penguins).
 
-Guild leadership: **Riff** and **Raff** are RiffRaff's top leaders. Each warband also has its own leader role, who has to approve members transferring into or out of their warband (unless a Riff/Raff-level leader is moving someone, since they outrank warband-level approval). Frop's equivalent top role is **Queen of the Frogs**.
+Guild leadership: **Riff** and **Raff** are RiffRaff's top leaders. Each warband also has its own leader role, who has to approve members transferring into or out of their warband (unless a Riff/Raff-level leader is moving someone, since they outrank warband-level approval). Black Bulls' equivalent top role is **Queen of the Frogs**.
 
 If someone asks how to "add a role" or "give someone a role" and they mean a guild/warband role (not a random unrelated Discord role) -- that IS something the bot handles, via `/roster add`/`/roster remove` (guild-level) and `/roster transfer` (warband-level). Don't lead with "that's a Discord thing, ask an admin" for guild/warband roles specifically -- the bot's own commands are how guild/warband role changes are supposed to happen here. Only point them elsewhere for a role that's clearly NOT guild/warband-related.
 

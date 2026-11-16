@@ -1,6 +1,6 @@
 const LEGACY_WELCOME_KEYS = {
     'RKF RiffRaff': 'ROSTER_WELCOME_RIFFRAFF_CHANNEL_ID',
-    'RKF Frop': 'ROSTER_WELCOME_FROP_CHANNEL_ID',
+    'RKF Black Bulls': 'ROSTER_WELCOME_FROP_CHANNEL_ID',
 };
 
 function entryFromRow(row, getConfig) {

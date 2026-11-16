@@ -5,9 +5,9 @@ const KNOWN_GUILDS = {
         guild_role_id: '1523580372208717964',
         category_id: '1510145205582692393',
     },
-    'RKF Frop': {
+    'RKF Black Bulls': {
         guild_role_id: '1533951415633051688',
-        leader_role_id: '1303422881002426398',
+        leader_role_id: '1571758016326406214',
         category_id: '1510143019951849492',
     },
 };

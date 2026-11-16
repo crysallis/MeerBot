@@ -13,7 +13,7 @@ const WRITE_CALLS = ['createRole', 'createCategory', 'createChannel', 'grantAcce
 function makeDiscord({ canManage = true, failChannelOn = 0 } = {}) {
     const calls = [];
     let seq = 0;
-    const roles = new Map([['GR1', 'RKF RiffRaff (Guild)'], ['GF1', 'RKF Frop (Guild)'], ['LF1', 'Queen of the Frogs']]);
+    const roles = new Map([['GR1', 'RKF RiffRaff (Guild)'], ['GF1', 'RKF Black Bulls (Guild)'], ['LF1', 'Queen of the Frogs']]);
     const categories = new Map([['CAT1', 'riffraff'], ['CAT2', 'frop']]);
     const channels = new Map();
     let channelCreates = 0;
@@ -91,7 +91,7 @@ beforeEach(() => {
     reg.ensureGuildSchema(h);
     const rr = reg.createGuild(h, 'RKF RiffRaff');
     reg.setGuildDiscordIds(h, rr.id, { guildRoleId: 'GR1', categoryId: 'CAT1' });
-    const frop = reg.createGuild(h, 'RKF Frop');
+    const frop = reg.createGuild(h, 'RKF Black Bulls');
     reg.setGuildDiscordIds(h, frop.id, { guildRoleId: 'GF1', leaderRoleId: 'LF1', categoryId: 'CAT2' });
     discord = makeDiscord();
 });
@@ -198,7 +198,7 @@ test('an existing guild whose recorded role was deleted refuses', async () => {
 });
 
 test('a pre-existing guild is never resumed or extended by name', async () => {
-    const r = await run({ name: 'Frop', leaderRoleName: 'Some Leader' });
+    const r = await run({ name: 'Black Bulls', leaderRoleName: 'Some Leader' });
     assert.equal(r.ok, false);
     assert.match(r.lines.join('\n'), /not created by onboarding/i);
     assert.deepEqual(writeCalls(), []);

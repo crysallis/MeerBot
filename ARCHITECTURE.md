@@ -134,7 +134,7 @@ members             Guild members. Linked by discord_id to Discord users.
                     to an existing member (awaiting /review).
                     warband_id = current warband (synced from scan, manually overridable).
                     last_scanned_at = when the member was last read by a scan (set by scraper).
-guilds              Top-level guild (RKF RiffRaff, RKF Frop). id, name UNIQUE,
+guilds              Top-level guild (RKF RiffRaff, RKF Black Bulls). id, name UNIQUE,
                     override_role_ids (JSON array of Discord role IDs that bypass
                     transfer approval entirely for moves touching this guild).
 warbands            Sub-unit within a guild (id, name UNIQUE, sort_order, archived,
@@ -352,7 +352,7 @@ Whichever happens first wins: both `resolveCheckinReply` and `handleCheckinReact
 
 Manages Discord role assignment for guild/warband membership. Three subcommands:
 
-- **`add guild: user:`** -- adds the guild's role to the target member, removes the `Who Dis?` onboarding role if present, and optionally sends a welcome message to the guild's welcome channel (`guilds.main_channel_id`; RiffRaff and Frop fall back to their legacy `ROSTER_WELCOME_*_CHANNEL_ID` `bot_config` keys). The `guild` option autocompletes over the `guilds` table (rows with a `guild_role_id`), so a newly onboarded guild appears with no code change. Guild-level only -- unrelated to warbands.
+- **`add guild: user:`** -- adds the guild's role to the target member, removes the `Who Dis?` onboarding role if present, and optionally sends a welcome message to the guild's welcome channel (`guilds.main_channel_id`; RiffRaff and Black Bulls fall back to their legacy `ROSTER_WELCOME_*_CHANNEL_ID` `bot_config` keys). The `guild` option autocompletes over the `guilds` table (rows with a `guild_role_id`), so a newly onboarded guild appears with no code change. Guild-level only -- unrelated to warbands.
 - **`remove guild: user:`** -- removes the guild role.
 - **`transfer user: to_warband:`** -- requests moving a member to a different warband (autocomplete over the live `warbands` table). The target must already be linked (`members.discord_id` set via `/link`) -- blocks with an error otherwise, since there'd be nothing to key `transfer_approvals.member_id` off. No-ops with an error reply if the target is already in that warband.
 
@@ -375,8 +375,8 @@ Permission to run `/roster transfer` at all is entirely DB-backed via `enforcePe
 - `utils/guildOnboardingModel.js` is the fixed definition of what a new guild looks like (names and the three permission sets). Its values were copied once from Frop's category; it never reads another guild's setup.
 - `utils/guildOnboardingDiscovery.js` finds the shared categories: places where EVERY existing guild role has View Channel, excluding each guild's own category (`guilds.category_id`). Today that is Battle Modes only.
 - `utils/guildOnboarding.js` orchestrates against an adapter, so the dry run and the real run share one path; `utils/guildOnboardingDiscord.js` is the discord.js adapter. Editing a category's overwrites through the API does not cascade to its synced channels, so the adapter re-syncs each previously synced child with `lockPermissions()`.
-- `utils/guildRegistry.js` owns the `guilds` columns (`guild_role_id`, `leader_role_id`, `category_id`, `main_channel_id`), the `guild_channels` table (the four non-main channels and the shared-access grants), and a startup seed that fills the guild role and category (and Frop's leader role) for RiffRaff and Frop. Their welcome channel stays on the `ROSTER_WELCOME_*` settings. A guild counts as onboarded only after a `grants_complete` row is written, so a failure while granting shared access can be resumed by running the same command again.
-- No warbands, scanning or stats access for onboarded guilds; `stats/auth.js` stays RiffRaff and Frop only.
+- `utils/guildRegistry.js` owns the `guilds` columns (`guild_role_id`, `leader_role_id`, `category_id`, `main_channel_id`), the `guild_channels` table (the four non-main channels and the shared-access grants), and a startup seed that fills the guild role and category (and Black Bulls' leader role) for RiffRaff and Black Bulls. Their welcome channel stays on the `ROSTER_WELCOME_*` settings. A guild counts as onboarded only after a `grants_complete` row is written, so a failure while granting shared access can be resumed by running the same command again.
+- No warbands, scanning or stats access for onboarded guilds; `stats/auth.js` stays RiffRaff and Black Bulls only.
 
 ### transferButtonHandler.js
 

@@ -1,7 +1,7 @@
 /**
  * One-time audit: check Discord's actual role holders against the invariant
  * "anyone holding a warband role must also hold that warband's guild's
- * top-level guild role" (RKF RiffRaff (Guild) / RKF Frop (Guild)). The
+ * top-level guild role" (RKF RiffRaff (Guild) / RKF Black Bulls (Guild)). The
  * reverse is NOT required -- holding a guild role with no warband role is
  * valid (guild membership is broader than warband membership). Checks live
  * Discord role membership directly, not guild.db's warband_id column, since
@@ -26,7 +26,7 @@ const TOKEN = process.env.DISCORD_TOKEN;
 
 const guildRoleId = name => db.getGuilds().find(g => g.name === name)?.guild_role_id;
 const RIFFRAFF_GUILD_ROLE_ID = guildRoleId('RKF RiffRaff');
-const FROP_GUILD_ROLE_ID     = guildRoleId('RKF Frop');
+const FROP_GUILD_ROLE_ID     = guildRoleId('RKF Black Bulls');
 
 // Warband roles that require RKF RiffRaff (Guild).
 const RIFFRAFF_WARBAND_ROLES = {
@@ -35,10 +35,9 @@ const RIFFRAFF_WARBAND_ROLES = {
     '1509752237193429104': 'Sobaquitos (Warband)',
 };
 
-// Warband roles that require RKF Frop (Guild).
+// Warband roles that require RKF Black Bulls (Guild).
 const FROP_WARBAND_ROLES = {
     '1482484067965599846': 'Penguins',
-    '1299596817402695680': 'Frog',
 };
 
 if (!GUILD_ID || !TOKEN) {
@@ -74,7 +73,7 @@ client.once('clientReady', async () => {
     }
 
     checkGroup(RIFFRAFF_WARBAND_ROLES, RIFFRAFF_GUILD_ROLE_ID, 'RKF RiffRaff (Guild)');
-    checkGroup(FROP_WARBAND_ROLES, FROP_GUILD_ROLE_ID, 'RKF Frop (Guild)');
+    checkGroup(FROP_WARBAND_ROLES, FROP_GUILD_ROLE_ID, 'RKF Black Bulls (Guild)');
 
     console.log(`\nChecked all holders of warband roles across both guilds.\n`);
     if (!mismatches.length) {

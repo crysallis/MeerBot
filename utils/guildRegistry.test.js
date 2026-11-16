@@ -71,16 +71,16 @@ test('addGuildChannel ignores a duplicate discord_id', () => {
 
 test('seedKnownGuilds fills role and category ids, leaves the welcome channel to the legacy config, and never overwrites', () => {
     reg.createGuild(h, 'RKF RiffRaff');
-    const frop = reg.createGuild(h, 'RKF Frop');
+    const frop = reg.createGuild(h, 'RKF Black Bulls');
     reg.setGuildDiscordIds(h, frop.id, { categoryId: 'x' });
     reg.seedKnownGuilds(h);
     reg.seedKnownGuilds(h);
-    const f = reg.getGuildByName(h, 'RKF Frop');
+    const f = reg.getGuildByName(h, 'RKF Black Bulls');
     assert.equal(f.category_id, 'x');
     assert.equal(f.guild_role_id, '1533951415633051688');
-    assert.equal(f.leader_role_id, '1303422881002426398');
+    assert.equal(f.leader_role_id, '1571758016326406214');
     assert.equal(f.main_channel_id, null);
-    assert.deepEqual(JSON.parse(f.override_role_ids), ['1303422881002426398']);
+    assert.deepEqual(JSON.parse(f.override_role_ids), ['1571758016326406214']);
     const r = reg.getGuildByName(h, 'RKF RiffRaff');
     assert.equal(r.guild_role_id, '1523580372208717964');
     assert.equal(r.category_id, '1510145205582692393');

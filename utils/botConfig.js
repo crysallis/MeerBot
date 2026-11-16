@@ -14,7 +14,7 @@ const CONFIG_META = {
     WEEKLY_SUMMARY_CHANNEL_ID:          { label: 'Weekly Summary Channel',          description: 'Channel for Monday power summary',               category: 'channels',    default: '' },
     RECRUITMENT_REMINDER_CHANNEL_ID:    { label: 'Recruitment Reminder Channel',    description: 'Channel for 2-day recruit follow-up pings',     category: 'channels',    default: '' },
     ROSTER_WELCOME_RIFFRAFF_CHANNEL_ID: { label: 'Roster Welcome - RiffRaff',       description: 'Channel for new RiffRaff member welcome posts',  category: 'channels',    default: '' },
-    ROSTER_WELCOME_FROP_CHANNEL_ID:     { label: 'Roster Welcome - Frop',           description: 'Channel for new Frop member welcome posts',      category: 'channels',    default: '' },
+    ROSTER_WELCOME_FROP_CHANNEL_ID:     { label: 'Roster Welcome - Black Bulls',    description: 'Channel for new Black Bulls member welcome posts', category: 'channels',    default: '' },
     HOMESTEAD_CHANNEL_ID:               { label: 'Homestead Channel',               description: 'Channel for /invasion alerts',                  category: 'channels',    default: '1403623893444329564' },
     CLASHFRONTS_REMINDER_CHANNEL_ID:    { label: 'Clashfronts Reminder Channel',    description: 'Channel for /clashfronts remind posts',         category: 'channels',    default: '' },
     TRANSFER_APPROVAL_CHANNEL_ID:       { label: 'Transfer Approval Channel',       description: 'Channel for /roster transfer approval requests', category: 'channels',    default: '1434387291538718760' },

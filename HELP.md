@@ -197,7 +197,7 @@ Guild Duel data from the scans. Defaults to Manage Server; the admin panel's Per
 ---
 
 ### /roster
-Manage guild membership roles (RKF RiffRaff · RKF Frop).
+Manage guild membership roles (RKF RiffRaff · RKF Black Bulls).
 
 | Usage | Description |
 |---|---|
