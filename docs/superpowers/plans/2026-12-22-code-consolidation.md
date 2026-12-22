@@ -1,0 +1,171 @@
+# Code Consolidation Plan · 2026-12-22
+
+Plan for the findings in `docs/superpowers/specs/2026-12-22-code-consolidation-review.md`. IDs (A1, B4, …) refer to that document.
+
+## Ground rules
+
+- Each phase is one or more commits straight to `main`, and each phase ships and restarts on its own, so this can run between feature work.
+- Gate every commit on the `npm test` exit code, never on grepping its output.
+- **Until Phase 1 lands, run only the specific test files a change touches**, not the whole suite. The full suite currently writes to production `guild.db`, and two tests make billed Claude calls (D1-D3).
+- Every phase that changes code behind a slash command updates `help.js`, CLAUDE.md and README/ARCHITECTURE in the same commit.
+- Restart cost by area:
+  - bot code: `pm2 restart meerbot --update-env`
+  - `admin/`: `npm run build --prefix admin` + `pm2 restart meerbot-admin`
+  - `stats/`: `cd stats && npm run build` + `pm2 restart meerbot-stats --update-env`
+
+## Phase 0 · Live bugs (do first, A1 before Dec 29)
+
+Small, independent fixes. One commit each, or batched, with a test for each where the code is testable.
+
+1. **A1 monthly offset.**
+   - Fix: add `sj.last_day_offset` to the tick SELECT in `utils/jobScheduler.js`.
+   - Test: run the real tick query against an in-memory DB, so the column cannot be dropped silently again.
+   - Data: correct job 14's `fire_at` by computing it with the module's own `computeMonthlyNext` (offset 2, the job's time of day), not by hand-typing a timestamp. Then check whether the admin create path computes the first fire correctly, or only the tick path was broken.
+2. **A2 `/help` 25-field cap.** Render the top-level list as description lines (or split into two embeds). Add a test that counts fields for a member who can see every command.
+3. **A3 permission edit.** Add `PUT /api/permissions/group {command, subcommand, roleIds, channelIds}` doing delete + insert in one `db.transaction`. Use it for both edit and remove-group in `admin/src/permissions.js`. Register it in `OPERATIONS`.
+4. **A4 + A18 (OPERATIONS part).** Change the `scheduled_jobs` op match to `/^\/api\/(scheduled|text)-jobs/`. Add a `config.permissions` op for `CHECKIN_TEST_MODE_DISCORD_ID`.
+5. **A5.** Delete `scripts/backfill-frop-guild-role.js`.
+6. **A6.** `sync-join-dates.js` uses `require('../utils/db')` after dotenv, treats null `first_seen` as "update", and gets a header comment that says it is a refresh step, not a one-off.
+7. **A7.**
+   - Wrap each handler call in `index.js`'s `messageCreate`/`messageUpdate`/`messageDelete` in a small `safe(name, fn)` so one throw cannot skip the rest.
+   - Keep `resolveCheckinReply` first and synchronous, as documented.
+   - Gate `handleAfkStageDelete` on the AFK stages channel id.
+8. **A8.** Change the loader filter to `f.endsWith('.js') && !f.endsWith('.test.js')`.
+9. **A12.** Text-job PUT clears `days_of_week` when the unit is monthly, and shares the POST validators.
+
+Restarts: bot + admin build/restart.
+
+## Phase 1 · Test isolation (prerequisite for every phase after this)
+
+1. **Test DB setup hook (D1).**
+   - Add `test/setup.mjs` that sets `GUILD_DB_PATH` to a temp file created with `VACUUM INTO` from the real DB at the start of the run. Use the real DB, not `guild.test.db`, which lacks miner columns. dotenv does not override a variable that is already set, so presetting it works.
+   - Change the `test` script to `node --test --import ./test/setup.mjs`.
+   - **Verify** that `--import` reaches the per-file test subprocesses, for example with a canary test that asserts `GUILD_DB_PATH` points at the temp file, before relying on it.
+   - Then confirm a full run leaves the real DB unchanged: compare row counts, `claude_usage` and `translation_relay_channels` before and after.
+2. **D2.** Stub `callClaude` in `translationEditSync.test.js:460` and `translationDeleteSync.test.js:60`, and stub `WebhookClient.prototype.send` in the `fitContent` test (renaming both tests to the current chunking behaviour). If a live Claude check is still wanted, put it behind `LIVE_CLAUDE=1`.
+3. **D3.** Every `addRelayChannel` call in tests passes a unique `relayGroup`, using `setupGroup` from `translationRelayChunks.test.js`.
+4. **D4/D5.** Inject config and permission rows into `askCapabilities.test.js` and `db.test.js`. Move cleanup into `afterEach`/`finally` with exact-id deletes.
+5. Delete the stale `.claude/worktrees/node-22-upgrade` worktree (C7), with `git worktree remove`.
+
+No restart needed (tests only).
+
+## Phase 2 · Remaining bugs
+
+- **A9 + B8.**
+  - Move `stripVariationSelectors` and `findPollReaction` into `utils/emoji.js`.
+  - Add `tallyPollReactions(message, pairs)` to `utils/glorycta.js`, used by both `/glory count` and the tally job.
+  - Repoint `checkinResponseHandler`'s import.
+- **A10.** Add the four rank columns to the `/recruitment list` SELECT.
+- **A11.** `/recruitment remove` deletes the follow-up job (`DELETE FROM scheduled_jobs WHERE id IN (SELECT job_id FROM recruitment_followups WHERE recruitment_id = ?)`). The add reply only claims a follow-up when one was inserted.
+- **A13.** `/afk` and `/anniversary set` use `duelWeeks.parseUtcDate`.
+- **A15.** Put the `10015 Unknown Webhook` recovery inside `getOrCreateWebhook` (or a `withWebhook` wrapper) so edit and delete sync get it.
+- **A18 (rest).**
+  - Dream Realm boss clearing: use `'season' in req.body`.
+  - Link keeps `discord_name` unless it is sent.
+  - Make `GENERAL_CHANNEL_ID` editable and fix its description.
+  - Rate-limit and cap `/api/client-error`.
+  - Escape `jobs.js:735` and `permissions.js:90`.
+  - Swap the underline/italic replaces.
+- **A19.** `birthdayCheck` uses `Math.abs` in power formatting (or picks it up from B6) and builds its date window with `Date` arithmetic.
+- **A20.** QuickChart callers check `res.ok`. Remove the debug `console.log`.
+- **A21.** Fix `/help` gaps and CLAUDE.md's `/member` chart note.
+- **Open question:** OG announcement, `>=` vs `===` (needs your decision).
+
+## Phase 3 · `utils/members.js` + `utils/autocomplete.js` (B1, A14, B5)
+
+- `findMemberByName(h, name)`: exact match, `COLLATE NOCASE`, `pending = 0`. Lift it from `warn.js`.
+- Move `findMemberByDiscordId` out of `memberLeaveHandler`. Add `activeMemberNames(h, {includePending})`.
+- Add `respondFiltered(interaction, items, toChoice)`, which does the lowercase includes, the 25 cap and the map.
+- Convert every command's lookup and autocomplete to these. Decide one deliberate source per command (`ingame_name`, not snapshot `ms.name`, which fixes A14).
+- Add `db.renameMember(id, newName, source)` in a transaction, used by `/rename`, the admin panel and `mergeMembers`. Decide one link rule (UPSERT vs refuse).
+
+## Phase 4 · `utils/discordText.js` + `utils/format.js` (B2, B6, B7)
+
+- `discordText.js`: `chunkLines` (moved from `warningReport.js`), `fitLines`, `truncate`, `plural`, `ts(date, style)`, and `buildPagedEmbeds({title, footer, chunks})`.
+- Replace the raw `.slice(0, 4000)` cuts and add chunking to the unguarded lists (`/guild inactive` first, since it is closest to the limit).
+- `format.js`: one `fmtPower(val, empty = '·')`, which also removes the em-dash defaults.
+- `utils/anniversaryMath.js`: `milestoneFor`, `isNMonthsLater` and a clamped `nextAnniversary`. Delete the newsletter copy.
+
+## Phase 5 · `utils/claude.js` (B3, A17)
+
+- One client, model id constants, and `extractJson` (brace matching, which replaces ask's `lastIndexOf`).
+- `complete({feature, refId, model, system, messages, maxTokens, targetCount})` always writes `claude_usage`. That fixes the OG and `resyncRelayGroup` gaps.
+- Migrate relay, ask (both paths share one `answer()`), the anniversary module and newsletter.
+- Drop the three `insert*Usage` wrappers.
+
+## Phase 6 · Guild Duel consolidation (B4)
+
+- `duelWeeks.js` is the only date and AFK module:
+  - `guildDuelPeriodKey` becomes `addDays(weekStartOf(isoDate(now)), -7)` (keep its miner-sync note and test)
+  - `guildDuelLow` imports `weekStartOf` and uses one span loader and overlap check
+  - `guild.js` drops `currentWeekStart`
+- `utils/guildDuelConstants.js`: `HIT_CRESTS`, `DAMAGE_MIN_ROWS`, `DEFAULT_HIT_FLOOR` (one unit). The recap uses `weekHasDamageData`.
+- One damage formatter for Discord output. For the stats site, either a shared dependency-free ESM file (check the Vite CJS gotcha) or a parity test between the two copies.
+- Drop recap's re-exports.
+
+## Phase 7 · Smaller consolidations (B9-B12, B18, B19)
+
+- Make `loadInactiveRows(h, days)` handle-first and shared by `scan.js` and `getMembersEligibleForCheckin`.
+- Add `utils/scraperRunner.js` for `/scan` and `/pearlbazaar`.
+- Make guild.js's ranked lists table-driven.
+- `guildRegistry` owns guild and warband helpers plus `parseOverrideRoles`. Delete `SEED_WARBANDS`. Seed guilds from `KNOWN_GUILD_NAMES`.
+- Scheduler:
+  - `nextDailyAt` reuses `nextOccurrenceUtc`
+  - recruitment follow-ups call `logJobRun`
+  - `tick` gets a re-entry guard
+- `permissions.js` exports `ruleRows` for `askCapabilities`.
+
+## Phase 8 · Handlers, event gating and scripts (A16, B13, C2)
+
+- One reaction gate in `index.js`: cheap id and channel checks first, then fetch the partial once, only when a handler claims it. Gate relay edit and delete on the channel before the `json_each` scan.
+- `titlePostHandler` moves to the `afkStages` shape (handle-first save/remove) and gets a delete handler.
+- Handlers export channel ids and save helpers, and backfill scripts use them.
+- Add `scripts/lib/withGuild.js`.
+- Delete the obsolete scripts in C2 (you decide on the `show-*-perms` pair). Update README/ARCHITECTURE.
+
+## Phase 9 · Admin panel (B14, B15, C3)
+
+- **Server:** a final error middleware (UNIQUE becomes 400, everything else 500, no stack traces), `validate*` helpers for text jobs and message reactions, and `discordGet`/`runScript` helpers.
+- **Frontend:**
+  - `api()`, `fillChannelSelect` and `filterSelect` in `utils.js`
+  - `members.js` uses `createChipPicker`
+  - one command-dropdown helper
+  - tabs keyed by `data-tab`
+- **Dead code:** delete it, including the 25 unused imports and the snapshot-file refresh exec, and settle on one escape name.
+- **Optional (effort 3):**
+  - a shared `buildJobFields`/`readJobFields` for the jobs edit card and create form
+  - resolved op tiers from `/auth/me` instead of static `needs-local` classes
+
+## Phase 10 · Stats site and shared web code (B16, C5)
+
+- **Minimum:**
+  - stats imports admin's site-aware `markPresence`/`activePresence`
+  - one shared `escHtml` (the 5-character one)
+  - trim `/api/members` to the fields `overview.js` reads (stops sending Discord ids)
+  - escape `tier` in `dreamrealm.js:150`
+  - fix the `--border-color` usages
+  - delete the dead imports, filters and CSS
+  - fix the `stats/auth.js` comment
+- **Optional (effort 3):**
+  - a shared OAuth/session/host-guard factory for admin and stats
+  - `stats/src/charts/common.js` merging the copied chart helpers
+
+## Phase 11 · Dead code and docs (C1, C4, C6, D6, E)
+
+- Delete the startup migrations that have already run (`db.js`, `guildRegistry.js`, `admin/server.js`) and the `value LIKE '{%'` legacy guard, along with the tests that cover only those migrations.
+- Delete the utils dead code listed in C4.
+- Fix the C6 command leftovers.
+- Optional test cleanup (D6): a `memDb(tables)` helper built from the owning modules' CREATE strings, and shared relay test fixtures.
+- Fix every CLAUDE.md/README/ARCHITECTURE drift item in section E.
+
+## Suggested order and size
+
+| Phase | Size | Notes |
+|---|---|---|
+| 0 | small | A1 by Dec 29 |
+| 1 | medium | unblocks everything after it |
+| 2 | small-medium | |
+| 3-6 | medium each | the core consolidation; one module per phase |
+| 7-8 | medium | |
+| 9-10 | medium, larger with the optional items | |
+| 11 | small | best done last, once the code it documents has settled |
