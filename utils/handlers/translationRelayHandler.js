@@ -78,6 +78,46 @@ function stripCodeFence(text) {
     return fenced ? fenced[1].trim() : text;
 }
 
+function firstJsonObject(text) {
+    const start = text.indexOf('{');
+    if (start === -1) return null;
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = start; i < text.length; i++) {
+        const ch = text[i];
+        if (inString) {
+            if (escaped) escaped = false;
+            else if (ch === '\\') escaped = true;
+            else if (ch === '"') inString = false;
+        } else if (ch === '"') {
+            inString = true;
+        } else if (ch === '{') {
+            depth++;
+        } else if (ch === '}') {
+            depth--;
+            if (depth === 0) return text.slice(start, i + 1);
+        }
+    }
+    return null;
+}
+
+// Haiku occasionally appends a note or a second object after valid JSON, which JSON.parse rejects
+// outright ("Unexpected non-whitespace character after JSON"). Fall back to the first complete object.
+function parseTranslationJson(raw) {
+    const text = stripCodeFence(raw);
+    try {
+        return JSON.parse(text);
+    } catch (err) {
+        const candidate = firstJsonObject(text);
+        if (candidate) {
+            try { return JSON.parse(candidate); } catch { /* fall through to the original error */ }
+        }
+        err.message += ` | raw reply starts: ${JSON.stringify(raw.slice(0, 300))}`;
+        throw err;
+    }
+}
+
 async function callClaude(sourceLanguage, targetLanguages, lines) {
     const numberedLines = lines.map((l, i) => `${i + 1}. ${l}`).join('\n');
     const maxTokens = outputTokenBudget(lines, targetLanguages.length); // scales with text length, not just line count
@@ -99,7 +139,7 @@ async function callClaude(sourceLanguage, targetLanguages, lines) {
         }],
     });
     const raw = response.content[0].text.trim();
-    const parsed = JSON.parse(stripCodeFence(raw)); // throws on malformed JSON -- caller catches
+    const parsed = parseTranslationJson(raw); // throws on malformed JSON -- caller catches
     for (const lang of targetLanguages) {
         if (!Array.isArray(parsed[lang]) || parsed[lang].length !== lines.length) {
             throw new Error(`Expected an array of ${lines.length} line(s) for ${lang}, got: ${JSON.stringify(parsed[lang])}`);
@@ -596,4 +636,4 @@ async function handleTranslationDeleteSync(message, client) {
     });
 }
 
-module.exports = { handleTranslationRelay, processTranslationRelay, stripCodeFence, truncateQuote, takeBatch, openBatches, callClaude, handleTranslationReactionSync, handleTranslationEditSync, handleTranslationDeleteSync, rebuildBatchAfterChange, resyncRelayGroup, enqueueRelay, relayQueues };
+module.exports = { handleTranslationRelay, processTranslationRelay, stripCodeFence, parseTranslationJson, truncateQuote, takeBatch, openBatches, callClaude, handleTranslationReactionSync, handleTranslationEditSync, handleTranslationDeleteSync, rebuildBatchAfterChange, resyncRelayGroup, enqueueRelay, relayQueues };
