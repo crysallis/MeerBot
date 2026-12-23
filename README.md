@@ -302,7 +302,8 @@ MeerBot/
                                 the DM'd set and the clickable set can never diverge.
     scripts/
         merge-dupes.js          One-shot cleanup that collapses OCR phantom duplicate members.
-        sync-join-dates.js      One-time backfill of first_seen from Discord join dates.
+        sync-join-dates.js      Moves first_seen back to the Discord join date when earlier
+                                (part of npm run refresh, re-runnable).
         list-channels.js        Fetch all guild channels and dump to data/discord-channels.json.
         list-roles.js           Fetch all guild roles and dump to data/discord-roles.json.
         onboard-guild.js        Stand up a new Discord-only guild: guild role, leader role,
