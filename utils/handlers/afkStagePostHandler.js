@@ -29,6 +29,7 @@ function handleAfkStageEdit(message, h = realDb()) {
 }
 
 function handleAfkStageDelete(message, h = realDb()) {
+    if (message.channelId !== AFK_STAGES_CHANNEL_ID) return;
     stages.removePost(h, message.id);
 }
 

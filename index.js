@@ -56,7 +56,7 @@ const client = new Client({
 client.slashCommands = new Map();
 
 const slashPath = path.join(__dirname, 'slash-commands');
-for (const file of fs.readdirSync(slashPath).filter(f => f.endsWith('.js'))) {
+for (const file of fs.readdirSync(slashPath).filter(f => f.endsWith('.js') && !f.endsWith('.test.js'))) {
   try {
     const cmd = require(path.join(slashPath, file));
     if (cmd?.data && typeof cmd.execute === 'function') {
@@ -78,14 +78,28 @@ client.once('clientReady', () => {
   }
 });
 
+// One handler throwing (sync or async) must not skip the handlers after it.
+function safe(name, fn) {
+  try {
+    const result = fn();
+    if (result && typeof result.catch === 'function') {
+      result.catch(err => console.error(`[${name}] Unhandled error:`, err));
+    }
+    return result;
+  } catch (err) {
+    console.error(`[${name}] Unhandled error:`, err);
+    return undefined;
+  }
+}
+
 client.on('messageCreate', message => {
-  const resolvedCheckin = resolveCheckinReply(message); // synchronous, must run before handleAsk
-  handleMessage(message, client);
-  handlePromoCode(message);
-  handleTitlePost(message);
-  handleAfkStagePost(message);
-  handleTranslationRelay(message, client).catch(err => console.error('[TranslationRelay] Unhandled error:', err));
-  handleAsk(message, client).catch(err => console.error('[AskHandler] Unhandled error:', err));
+  const resolvedCheckin = safe('Checkin', () => resolveCheckinReply(message)); // synchronous, must run before handleAsk
+  safe('MessageReactions', () => handleMessage(message, client));
+  safe('PromoCode', () => handlePromoCode(message));
+  safe('TitlePost', () => handleTitlePost(message));
+  safe('AfkStage', () => handleAfkStagePost(message));
+  safe('TranslationRelay', () => handleTranslationRelay(message, client));
+  safe('AskHandler', () => handleAsk(message, client));
   if (resolvedCheckin) {
     client.users.fetch(message.author.id)
       .then(user => postCheckinRelayAndConfirm(resolvedCheckin, {
@@ -123,17 +137,17 @@ client.on('messageUpdate', async (oldMessage, newMessage) => {
   // When oldMessage itself is partial, its content can't be compared reliably at all (may
   // be missing/stale) -- treat that case as "skip" too, rather than falling through to a
   // real re-translation for what's likely just another no-op embed-load update.
-  handleTitlePostEdit(newMessage);
-  handleAfkStageEdit(newMessage);
+  safe('TitlePost', () => handleTitlePostEdit(newMessage));
+  safe('AfkStage', () => handleAfkStageEdit(newMessage));
   if (oldMessage?.partial || oldMessage?.content === newMessage.content) return;
-  handleTranslationEditSync(newMessage, client).catch(err => console.error('[TranslationRelay] Edit sync unhandled error:', err));
+  safe('TranslationRelay edit sync', () => handleTranslationEditSync(newMessage, client));
 });
 client.on('messageDelete', message => {
   // message.id is always present even when the message arrives partial (uncached) -- and
   // a deleted message can't be fetched from the API anyway, so there's nothing to fetch
   // here unlike the messageUpdate case above.
-  handleAfkStageDelete(message);
-  handleTranslationDeleteSync(message, client).catch(err => console.error('[TranslationRelay] Delete sync unhandled error:', err));
+  safe('AfkStage', () => handleAfkStageDelete(message));
+  safe('TranslationRelay delete sync', () => handleTranslationDeleteSync(message, client));
 });
 client.on('guildMemberUpdate', (oldMember, newMember) => handleTranslationRole(oldMember, newMember, client));
 

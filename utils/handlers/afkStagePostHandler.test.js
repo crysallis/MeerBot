@@ -81,6 +81,13 @@ test('an edit in another channel does not touch stored posts', () => {
 test('deleting a post removes it, even when the deleted message is only a partial', () => {
     const h = makeDb();
     handleAfkStagePost(makeMessage({ content: '[12] [P12]' }), h);
-    handleAfkStageDelete({ id: 'm1', partial: true }, h);
+    handleAfkStageDelete({ id: 'm1', channelId: AFK_STAGES_CHANNEL_ID, partial: true }, h);
     assert.strictEqual(stages.getKnownLabels(h).length, 0);
+});
+
+test('a delete in another channel leaves the index alone', () => {
+    const h = makeDb();
+    handleAfkStagePost(makeMessage({ content: '[12]' }), h);
+    handleAfkStageDelete({ id: 'm1', channelId: '999', partial: true }, h);
+    assert.strictEqual(stages.getStagePosts(h, '12').length, 1);
 });
