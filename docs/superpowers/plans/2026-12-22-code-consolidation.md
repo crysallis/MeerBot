@@ -151,7 +151,15 @@ Done notes:
 - One damage formatter for Discord output. For the stats site, either a shared dependency-free ESM file (check the Vite CJS gotcha) or a parity test between the two copies.
 - Drop recap's re-exports.
 
-## Phase 7 · Smaller consolidations (B9-B12, B18, B19)
+## Phase 7 · Smaller consolidations (B9-B12, B18, B19) (DONE 2026-12-23)
+
+Done notes:
+
+- `utils/inactivity.js` holds `loadInactiveRows(h, days)` and `inactivityDays(get)`. `/scan` reads the threshold once and passes it to the warnings, the alert and the check-ins (days + 1). `getMembersEligibleForCheckin` builds on the same query.
+- `guild.js`: power, top, inactive and activeness are one `RANKED_LISTS` table plus `handleRankedList`. `nogrowth` keeps its two-snapshot query but shares `rankedLines`. Real-data output was byte-identical before and after for all six lists checked.
+- `guildRegistry.js` owns the guild and warband helpers. `db.js` keeps one-line module-db wrappers, so callers did not move. `parseOverrideRoles` is the one guarded JSON reader (the admin `/api/guilds` route had none). `SEED_GUILDS` and `SEED_WARBANDS` are gone: `seedKnownGuilds` creates the two known guilds.
+- Scheduler: `nextDailyAt` is `nextOccurrenceUtc`, recruitment follow-ups log to `scheduler_log` as `recruitment_followup_<id>`, and `tick` skips a run that would overlap the previous one.
+- `permissions.js` exports `ruleRows(command, subcommand, type)`. `evaluatePermissions` and `askCapabilities` both use it, and `askCapabilities` caches the Discord default permissions per command list.
 
 - Make `loadInactiveRows(h, days)` handle-first and shared by `scan.js` and `getMembersEligibleForCheckin`.
 - ~~Add `utils/scraperRunner.js` for `/scan` and `/pearlbazaar`.~~ Dropped 2026-12-23: Pearl Bazaar was removed from both repos, so `/scan` is the only caller.

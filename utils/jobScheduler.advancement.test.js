@@ -81,6 +81,14 @@ test('nextDailyAt: returns tomorrow if the target time today has already passed'
   assert.ok(result.getTime() > now.getTime(), 'must be in the future');
 });
 
+test('nextDailyAt: lands on the requested UTC clock time within the next day', () => {
+  const now = Date.now();
+  const result = new Date(nextDailyAt(7, 5));
+  assert.equal(result.getUTCHours(), 7);
+  assert.equal(result.getUTCMinutes(), 5);
+  assert.ok(result.getTime() > now && result.getTime() <= now + 24 * 60 * 60 * 1000);
+});
+
 test('nextWeeklyAt: returns a date on the requested day of week', () => {
   const result = new Date(nextWeeklyAt(3, 9, 0)); // Wednesday
   assert.equal(result.getUTCDay(), 3);

@@ -1,7 +1,9 @@
 const Database = require('better-sqlite3');
 const path = require('path');
-const { ensureGuildSchema, seedKnownGuilds } = require('./guildRegistry');
+const registry = require('./guildRegistry');
+const { ensureGuildSchema, seedKnownGuilds } = registry;
 const { ensureAfkStageSchema } = require('./afkStages');
+const { loadInactiveRows } = require('./inactivity');
 
 const dbPath = process.env.GUILD_DB_PATH || path.join(__dirname, '../../AFKDataMining/guild.db');
 
@@ -61,24 +63,9 @@ for (const [col, ddl] of [
     if (!warbandCols.has(col)) db.exec(ddl);
 }
 
-// Seed guilds + backfill the known warbands' guild_id (idempotent). RKF Black Bulls'
-// (formerly RKF Frop) own warbands aren't seeded here since the miner can't scan that
-// guild to discover them · add via the admin panel once known.
-const SEED_GUILDS = ['RKF RiffRaff', 'RKF Black Bulls'];
-for (const name of SEED_GUILDS) {
-    db.prepare('INSERT OR IGNORE INTO guilds (name) VALUES (?)').run(name);
-}
+// Warbands are not seeded: they come from scans and the admin panel, and seeding by name would bring a
+// renamed one back on restart.
 seedKnownGuilds(db);
-const riffRaffGuildId = db.prepare('SELECT id FROM guilds WHERE name = ?').get('RKF RiffRaff')?.id;
-const SEED_WARBANDS = ['RKF RiffRaff', 'RKF Kings', 'Sobaquitos'];
-if (riffRaffGuildId) {
-    for (const name of SEED_WARBANDS) {
-        db.prepare('INSERT OR IGNORE INTO warbands (name, sort_order) VALUES (?, ?)')
-            .run(name, SEED_WARBANDS.indexOf(name));
-        db.prepare('UPDATE warbands SET guild_id = ? WHERE name = ? AND guild_id IS NULL')
-            .run(riffRaffGuildId, name);
-    }
-}
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS birthdays (
@@ -782,77 +769,14 @@ function mergeMembers(keepId, dropId) {
     return keepId;
 }
 
-/** List warbands (active first, by sort order). */
-function getWarbands(includeArchived = false) {
-    return db.prepare(`SELECT * FROM warbands ${includeArchived ? '' : 'WHERE archived = 0'}
-                       ORDER BY archived, sort_order, name COLLATE NOCASE`).all();
-}
-
-/** List guilds. */
-function getGuilds() {
-    return db.prepare('SELECT * FROM guilds ORDER BY name COLLATE NOCASE').all();
-}
-
-/** Discord role IDs allowed to bypass transfer approval for this guild. */
-function getGuildOverrideRoles(guildId) {
-    const row = db.prepare('SELECT override_role_ids FROM guilds WHERE id = ?').get(guildId);
-    if (!row) return [];
-    try {
-        return JSON.parse(row.override_role_ids);
-    } catch {
-        return [];
-    }
-}
-
-function setGuildOverrideRoles(guildId, roleIds) {
-    db.prepare('UPDATE guilds SET override_role_ids = ? WHERE id = ?')
-        .run(JSON.stringify(roleIds), guildId);
-}
-
-/** Set a warband's leader role (must approve transfers into/out of the warband). */
-function setWarbandLeaderRole(warbandId, roleId) {
-    db.prepare('UPDATE warbands SET leader_role_id = ? WHERE id = ?').run(roleId || null, warbandId);
-}
-
-/** Set a warband's member role (granted/removed on transfer). */
-function setWarbandMemberRole(warbandId, roleId) {
-    db.prepare('UPDATE warbands SET member_role_id = ? WHERE id = ?').run(roleId || null, warbandId);
-}
-
-/**
- * Rename a warband in one place. Updates the canonical row and re-syncs the
- * denormalized text cache on member_snapshots so every view follows immediately.
- */
-function renameWarband(id, newName) {
-    newName = String(newName || '').trim();
-    if (!newName) throw new Error('Warband name required');
-    const clash = db.prepare('SELECT id FROM warbands WHERE name = ? AND id != ?').get(newName, id);
-    if (clash) throw new Error('A warband with that name already exists');
-    const tx = db.transaction(() => {
-        db.prepare('UPDATE warbands SET name = ? WHERE id = ?').run(newName, id);
-        db.prepare('UPDATE member_snapshots SET warband = ? WHERE warband_id = ?').run(newName, id);
-    });
-    tx();
-}
-
-/**
- * Set a member's current warband (manual override). Also stamps their latest
- * snapshot row so /guild views reflect it without waiting for a re-scan.
- * Pass warbandId = null to clear.
- */
-function setMemberWarband(memberId, warbandId) {
-    warbandId = warbandId ? Number(warbandId) : null;
-    const name = warbandId ? (db.prepare('SELECT name FROM warbands WHERE id = ?').get(warbandId)?.name ?? '') : '';
-    const latest = db.prepare('SELECT MAX(id) AS id FROM snapshots').get()?.id;
-    const tx = db.transaction(() => {
-        db.prepare('UPDATE members SET warband_id = ? WHERE id = ?').run(warbandId, memberId);
-        if (latest) {
-            db.prepare('UPDATE member_snapshots SET warband_id = ?, warband = ? WHERE member_id = ? AND snapshot_id = ?')
-                .run(warbandId, name, memberId, latest);
-        }
-    });
-    tx();
-}
+const getWarbands = (includeArchived = false) => registry.getWarbands(db, includeArchived);
+const getGuilds = () => registry.getGuilds(db);
+const getGuildOverrideRoles = guildId => registry.getGuildOverrideRoles(db, guildId);
+const setGuildOverrideRoles = (guildId, roleIds) => registry.setGuildOverrideRoles(db, guildId, roleIds);
+const setWarbandLeaderRole = (warbandId, roleId) => registry.setWarbandLeaderRole(db, warbandId, roleId);
+const setWarbandMemberRole = (warbandId, roleId) => registry.setWarbandMemberRole(db, warbandId, roleId);
+const renameWarband = (id, newName) => registry.renameWarband(db, id, newName);
+const setMemberWarband = (memberId, warbandId) => registry.setMemberWarband(db, memberId, warbandId);
 
 /** Create a pending transfer_approvals row. Returns the row. */
 function createTransferApproval({ transferId, memberId, fromWarbandId, toWarbandId, direction, requestedBy, approvingRoleId }) {
@@ -1074,27 +998,9 @@ function resolveCheckinResponse(id, { status, responseText, responseEmoji, respo
 // they last played: scan time minus the "Nd ago" reading). That last part is
 // "a fresh absence": the miner keeps ONE snapshot row per week and overwrites it
 // on every scan, so past snapshots cannot show a return, but last_seen_approx
-// can. member_snapshots' last_active text format ("Nd ago" / "Online" /
-// "Xm ago" / "Xh ago") is the same field postInactivityAlert parses in scan.js
-// -- this mirrors that regex rather than introducing a new one.
+// can. The inactive list itself is utils/inactivity.js loadInactiveRows, the same one /scan's alert uses.
 function getMembersEligibleForCheckin(inactivityDays, handle = db) {
-    const snapshot = handle.prepare('SELECT id FROM snapshots ORDER BY id DESC LIMIT 1').get();
-    if (!snapshot) return [];
-
-    const rows = handle.prepare(`
-        SELECT ms.name, ms.last_active, ms.last_seen_approx, m.id as member_id, m.discord_id
-        FROM member_snapshots ms
-        LEFT JOIN members m ON m.id = ms.member_id
-        LEFT JOIN member_afk afk ON afk.member_id = ms.member_id
-        WHERE ms.snapshot_id = ?
-          AND m.active = 1
-          AND afk.member_id IS NULL
-    `).all(snapshot.id);
-
-    const inactive = rows.filter(r => {
-        const match = r.last_active && r.last_active.match(/^(\d+)d\s*ago$/i);
-        return match && parseInt(match[1], 10) >= inactivityDays;
-    });
+    const inactive = loadInactiveRows(handle, inactivityDays);
 
     const lastCheckinStmt = handle.prepare(
         'SELECT sent_at FROM member_checkin_dms WHERE member_id = ? ORDER BY id DESC LIMIT 1'
@@ -1109,7 +1015,7 @@ function getMembersEligibleForCheckin(inactivityDays, handle = db) {
         id: r.member_id,
         ingame_name: r.name,
         discord_id: r.discord_id,
-        days_inactive: parseInt(r.last_active.match(/^(\d+)/)[1], 10),
+        days_inactive: r.days_inactive,
     }));
 }
 

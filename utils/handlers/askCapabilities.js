@@ -1,5 +1,4 @@
-const db = require('../db');
-const { pickRows } = require('../permissions');
+const { ruleRows } = require('../permissions');
 const botConfig = require('../botConfig');
 
 const MANAGE_SERVER = 32n;
@@ -18,7 +17,10 @@ function subcommandOf(entry) {
 // Discord-side default permission a slash command is registered with
 // (setDefaultMemberPermissions), e.g. /guildduel -> Manage Server. Not stored
 // in command_permissions, so it has to be read off the command definition.
+const defaultsCache = new WeakMap();
+
 function loadDefaultPermissions(commands) {
+    if (defaultsCache.has(commands)) return defaultsCache.get(commands);
     const out = {};
     for (const name of Object.keys(commands)) {
         try {
@@ -26,27 +28,12 @@ function loadDefaultPermissions(commands) {
             if (bits != null) out[name] = BigInt(bits);
         } catch { /* no command file for this name */ }
     }
+    defaultsCache.set(commands, out);
     return out;
 }
 
-function roleRowsFor(command, subcommand) {
-    const rows = db.prepare(
-        `SELECT subcommand, value_id FROM command_permissions WHERE command = ? AND type = 'role'`
-    ).all(command);
-    return pickRows(rows, subcommand);
-}
-
-function channelRowsFor(command, subcommand) {
-    const rows = db.prepare(
-        `SELECT subcommand, value_id FROM command_permissions WHERE command = ? AND type = 'channel'`
-    ).all(command);
-    return pickRows(rows, subcommand);
-}
-
-// Read-only against command_permissions -- mirrors the precedence
-// enforcePermissions itself uses (pickRows: specific-if-any-else-general,
-// decided independently per type) but never calls enforcePermissions, since
-// this is describing capability, not gating execution.
+// Read-only against command_permissions through ruleRows, the same lookup enforcePermissions uses, but
+// never calls enforcePermissions itself, since this is describing capability, not gating execution.
 function canUse(member, command, subcommand, defaults) {
     if (SCAN_USER_ONLY.has(command) && member.id !== botConfig.get('SCAN_AUTHORIZED_USER')) {
         return { allowed: false, reason: 'only the authorized scan user' };
@@ -55,7 +42,7 @@ function canUse(member, command, subcommand, defaults) {
     if (needed && !member.permissions?.has?.(needed)) {
         return { allowed: false, reason: needed === MANAGE_SERVER ? 'requires Manage Server' : 'requires a Discord permission you do not have' };
     }
-    const roleRows = roleRowsFor(command, subcommand);
+    const roleRows = ruleRows(command, subcommand, 'role');
     if (roleRows.length > 0 && !roleRows.some(r => member.roles.cache.has(r.value_id))) {
         return { allowed: false, reason: "requires a role you don't have" };
     }
@@ -72,7 +59,7 @@ function describe(member, command, subcommand, defaults) {
         lines.push(verdict.restricted ? 'you CAN use this (you hold a required role)' : 'no role restriction');
     }
 
-    const channelRows = channelRowsFor(command, subcommand);
+    const channelRows = ruleRows(command, subcommand, 'channel');
     lines.push(channelRows.length > 0
         ? `only usable in these channel IDs: ${channelRows.map(r => r.value_id).join(', ')}`
         : 'usable in any channel');

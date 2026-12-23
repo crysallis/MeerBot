@@ -7,6 +7,7 @@ const botConfig = require("../utils/botConfig");
 const { CHECKIN_MESSAGE, CHECKIN_REACTIONS } = require("../utils/checkinContent");
 const warnings = require("../utils/warnings");
 const { buildPagedEmbeds, plural } = require("../utils/discordText");
+const { inactivityDays, loadInactiveRows } = require("../utils/inactivity");
 
 const PYTHON = process.env.SCRAPER_PYTHON || "python";
 const SCRAPER = process.env.SCRAPER_SCRIPT;
@@ -37,32 +38,7 @@ function getReviewerDiscordId() {
 	return row?.discord_id ?? null;
 }
 
-function loadInactiveRows(h, inactiveDays) {
-	const snapshot = h.prepare("SELECT id FROM snapshots ORDER BY id DESC LIMIT 1").get();
-	if (!snapshot) return [];
-
-	return h
-		.prepare(
-			`
-        SELECT ms.member_id, ms.name, ms.last_active, ms.last_seen_approx, m.discord_id
-        FROM member_snapshots ms
-        LEFT JOIN members m ON m.id = ms.member_id
-        LEFT JOIN member_afk afk ON afk.member_id = ms.member_id
-        WHERE ms.snapshot_id = ?
-          AND m.active = 1
-          AND afk.member_id IS NULL
-    `,
-		)
-		.all(snapshot.id)
-		.map(r => {
-			const m = r.last_active && r.last_active.match(/^(\d+)d\s*ago$/i);
-			return m ? { ...r, days_inactive: parseInt(m[1], 10) } : null;
-		})
-		.filter(r => r && r.days_inactive >= inactiveDays);
-}
-
-function recordOfflineWarnings() {
-	const days = Number(botConfig.get('INACTIVITY_DAYS', '3'));
+function recordOfflineWarnings(days) {
 	try {
 		const created = warnings.recordOfflineWarnings(db, loadInactiveRows(db, days), { thresholdDays: days, now: new Date() });
 		if (created) console.log(`[Warnings] Logged ${created} offline warning(s).`);
@@ -71,12 +47,11 @@ function recordOfflineWarnings() {
 	}
 }
 
-async function postInactivityAlert(client) {
+async function postInactivityAlert(client, days) {
 	const INACTIVITY_CHANNEL = botConfig.get('INACTIVITY_ALERT_CHANNEL_ID');
-	const INACTIVITY_DAYS = Number(botConfig.get('INACTIVITY_DAYS', '3'));
 	if (!INACTIVITY_CHANNEL) return;
 
-	const inactive = loadInactiveRows(db, INACTIVITY_DAYS).sort((a, b) => b.days_inactive - a.days_inactive);
+	const inactive = loadInactiveRows(db, days).sort((a, b) => b.days_inactive - a.days_inactive);
 
 	if (inactive.length === 0) return;
 
@@ -90,18 +65,17 @@ async function postInactivityAlert(client) {
 
 	await channel.send({
 		embeds: buildPagedEmbeds({
-			title: `⚠️ ${plural(inactive.length, "member")} inactive ${INACTIVITY_DAYS}+ days`,
+			title: `⚠️ ${plural(inactive.length, "member")} inactive ${days}+ days`,
 			lines,
 			footer: "AF AFK members are excluded · see a guild leader to set an /afk exemption",
 		}),
 	});
 }
 
-async function sendInactivityCheckins(client) {
+async function sendInactivityCheckins(client, days) {
 	const RELAY_CHANNEL = botConfig.get('CHECKIN_RELAY_CHANNEL_ID');
-	const CHECKIN_DAYS = Number(botConfig.get('INACTIVITY_DAYS', '3')) + 1;
 
-	let eligible = db.getMembersEligibleForCheckin(CHECKIN_DAYS);
+	let eligible = db.getMembersEligibleForCheckin(days + 1);
 
 	// Rollout safety gate: while this feature is being verified live, set
 	// CHECKIN_TEST_MODE_DISCORD_ID (admin panel) to restrict every check-in
@@ -232,19 +206,19 @@ module.exports = {
 				}
 			}
 
-			recordOfflineWarnings();
-			await postInactivityAlert(interaction.client);
+			const days = inactivityDays(botConfig.get);
+			recordOfflineWarnings(days);
+			await postInactivityAlert(interaction.client, days);
 			try {
 				const returned = db.markReturnedCheckins();
 				if (returned) console.log(`[Checkin] Marked ${returned} pending check-in(s) as returned (member seen active again).`);
 			} catch (err) {
 				console.error('[Checkin] markReturnedCheckins failed:', err.message);
 			}
-			await sendInactivityCheckins(interaction.client);
+			await sendInactivityCheckins(interaction.client, days);
 		});
 	},
 };
 
 module.exports.MODE_OUTPUT_RE = MODE_OUTPUT_RE;
 module.exports.MODE_FLAGS = MODE_FLAGS;
-module.exports.loadInactiveRows = loadInactiveRows;

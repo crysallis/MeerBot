@@ -87,3 +87,26 @@ test('seedKnownGuilds fills role and category ids, leaves the welcome channel to
     assert.equal(r.main_channel_id, null);
     assert.equal(r.leader_role_id, null);
 });
+
+test('seedKnownGuilds creates a known guild that is missing', () => {
+    reg.seedKnownGuilds(h);
+    assert.deepEqual(reg.getGuilds(h).map(g => g.name), ['RKF Black Bulls', 'RKF RiffRaff']);
+});
+
+test('parseOverrideRoles reads a JSON array and treats anything else as none', () => {
+    assert.deepEqual(reg.parseOverrideRoles('["a","b"]'), ['a', 'b']);
+    assert.deepEqual(reg.parseOverrideRoles('not json'), []);
+    assert.deepEqual(reg.parseOverrideRoles('{"a":1}'), []);
+    assert.deepEqual(reg.parseOverrideRoles(null), []);
+});
+
+test('renameWarband refuses a clash and renames the snapshot cache with the row', () => {
+    h.exec(`CREATE TABLE warbands (id INTEGER PRIMARY KEY, name TEXT UNIQUE, archived INTEGER DEFAULT 0, sort_order INTEGER DEFAULT 0);
+            CREATE TABLE member_snapshots (member_id INTEGER, warband_id INTEGER, warband TEXT);
+            INSERT INTO warbands (id, name) VALUES (1, 'Old'), (2, 'Other');
+            INSERT INTO member_snapshots VALUES (10, 1, 'Old');`);
+    assert.throws(() => reg.renameWarband(h, 1, 'Other'), /already exists/);
+    reg.renameWarband(h, 1, '  New ');
+    assert.equal(reg.getWarbands(h).find(w => w.id === 1).name, 'New');
+    assert.equal(h.prepare('SELECT warband FROM member_snapshots').get().warband, 'New');
+});

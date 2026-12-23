@@ -5,7 +5,7 @@ const { pickColor } = require('./colors');
 const { logJobRun } = require('./jobLog');
 const botConfig = require('./botConfig');
 const { renderTemplate, shouldFireToday, computeLateness, buildMentions, MAX_LATE_MINUTES } = require('./jobTemplate');
-const { tallyPollReactions } = require('./glorycta');
+const { tallyPollReactions, nextOccurrenceUtc } = require('./glorycta');
 const { findMemberByDiscordId } = require('./members');
 
 const MONTHLY_LAST_DAY = -1;
@@ -71,10 +71,7 @@ function nextFire(job) {
 
 // Bootstrap helpers -- used only once on first startup per job
 function nextDailyAt(hh, mm) {
-    const now = new Date();
-    const candidate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), hh, mm, 0, 0));
-    if (candidate <= now) candidate.setUTCDate(candidate.getUTCDate() + 1);
-    return candidate.toISOString();
+    return nextOccurrenceUtc(`${hh}:${mm}`).toISOString();
 }
 
 function nextWeeklyAt(dayOfWeek, hh, mm) {
@@ -172,6 +169,8 @@ async function handleRecruitmentFollowup(client, job) {
         } catch {}
     } catch (err) {
         console.error('[RecruitmentFollowup] Error:', err);
+    } finally {
+        logJobRun(`recruitment_followup_${job.id}`);
     }
 }
 
@@ -271,7 +270,23 @@ const DUE_JOBS_SQL = `
         WHERE datetime(sj.fire_at) <= datetime('now') AND sj.enabled = 1
     `;
 
+// A one-shot handler is only deleted after it finishes, so a tick that overlapped a slow one would run it
+// again. Overlapping ticks are skipped instead.
+let ticking = false;
+
 async function tick(client) {
+    if (ticking) return;
+    ticking = true;
+    try {
+        await runDueJobs(client);
+    } catch (err) {
+        console.error('[JobScheduler] tick failed:', err);
+    } finally {
+        ticking = false;
+    }
+}
+
+async function runDueJobs(client) {
     const due = db.prepare(DUE_JOBS_SQL).all();
 
     for (const job of due) {

@@ -140,11 +140,12 @@ module.exports = {
             return interaction.reply({ content: 'No snapshot data yet · run `/scan` first.', flags: MessageFlags.Ephemeral });
         }
 
+        if (RANKED_LISTS[sub]) {
+            await handleRankedList(interaction, snapshot, RANKED_LISTS[sub]);
+            return;
+        }
+
         switch (sub) {
-            case 'power':      await handlePower(interaction, snapshot); return;
-            case 'top':        await handleTop(interaction, snapshot); break;
-            case 'inactive':   await handleInactive(interaction, snapshot); break;
-            case 'activeness': await handleActiveness(interaction, snapshot); break;
             case 'growth':     await handleGrowth(interaction, snapshot); break;
             case 'status':     await handleStatus(interaction, snapshot); break;
             case 'newcomers':  await handleNewcomers(interaction, snapshot); break;
@@ -157,90 +158,54 @@ module.exports = {
 
 module.exports.getMemberSeasonGrowth = getMemberSeasonGrowth;
 
-async function handlePower(interaction, snapshot) {
-    const warband = interaction.options.getString('warband') || null;
-    const { clause, extra } = warbandFilter(warband);
-    const rows = db.prepare(`
-        SELECT ms.member_id, COALESCE(m.ingame_name, ms.name) AS name, ms.combat_power_value
-        FROM member_snapshots ms
-        JOIN members m ON m.id = ms.member_id AND m.active = 1
-        WHERE ms.snapshot_id = ? ${clause}
-        ORDER BY ms.combat_power_value DESC
-    `).all(snapshot.id, ...extra);
-
+function rankedLines(rows, snapshot, detail) {
     const newIds = newMemberIds(snapshot.id);
     const afkIds = afkMemberIds();
-    const scope = warband ? `${warband} · ` : '';
-    const lines = rows.map((r, i) =>
-        `\`${String(i + 1).padStart(2)}.\` **${r.name}**${badge(r.member_id, newIds, afkIds)} · ${fmtPower(r.combat_power_value)}`
+    return rows.map((r, i) =>
+        `\`${String(i + 1).padStart(2)}.\` **${r.name}**${badge(r.member_id, newIds, afkIds)} · ${detail(r)}`
     );
-
-    await interaction.reply({ embeds: buildPagedEmbeds({ title: `⚔️ ${scope}Power Rankings`, lines, footer: snapshotDate(snapshot) }) });
 }
 
-async function handleTop(interaction, snapshot) {
-    const n = interaction.options.getInteger('number') ?? 10;
+const RANKED_LISTS = {
+    power: {
+        emoji: '⚔️', label: () => 'Power Rankings',
+        order: 'ms.combat_power_value DESC',
+        detail: r => fmtPower(r.combat_power_value),
+    },
+    top: {
+        emoji: '⚔️', label: n => `Top ${n} by Power`,
+        order: 'ms.combat_power_value DESC',
+        limit: interaction => interaction.options.getInteger('number') ?? 10,
+        detail: r => fmtPower(r.combat_power_value),
+    },
+    inactive: {
+        emoji: '💤', label: () => 'Inactivity',
+        order: 'ms.last_seen_approx IS NULL, ms.last_seen_approx ASC',
+        detail: r => `${r.last_active || 'unknown'} · ${r.activeness} act`,
+    },
+    activeness: {
+        emoji: '📊', label: () => 'Activeness',
+        order: 'ms.activeness ASC',
+        detail: r => `${r.activeness} act · ${r.last_active || 'unknown'}`,
+    },
+};
+
+async function handleRankedList(interaction, snapshot, spec) {
     const warband = interaction.options.getString('warband') || null;
     const { clause, extra } = warbandFilter(warband);
+    const limit = spec.limit ? spec.limit(interaction) : null;
     const rows = db.prepare(`
-        SELECT ms.member_id, COALESCE(m.ingame_name, ms.name) AS name, ms.combat_power_value
+        SELECT ms.member_id, COALESCE(m.ingame_name, ms.name) AS name,
+               ms.combat_power_value, ms.last_active, ms.activeness
         FROM member_snapshots ms
         JOIN members m ON m.id = ms.member_id AND m.active = 1
         WHERE ms.snapshot_id = ? ${clause}
-        ORDER BY ms.combat_power_value DESC
-        LIMIT ?
-    `).all(snapshot.id, ...extra, n);
+        ORDER BY ${spec.order}${limit ? ' LIMIT ?' : ''}
+    `).all(snapshot.id, ...extra, ...(limit ? [limit] : []));
 
-    const newIds = newMemberIds(snapshot.id);
-    const afkIds = afkMemberIds();
     const scope = warband ? `${warband} · ` : '';
-    const lines = rows.map((r, i) =>
-        `\`${String(i + 1).padStart(2)}.\` **${r.name}**${badge(r.member_id, newIds, afkIds)} · ${fmtPower(r.combat_power_value)}`
-    );
-
-    await interaction.reply({ embeds: buildPagedEmbeds({ title: `⚔️ ${scope}Top ${n} by Power`, lines, footer: snapshotDate(snapshot) }) });
-}
-
-async function handleInactive(interaction, snapshot) {
-    const warband = interaction.options.getString('warband') || null;
-    const { clause, extra } = warbandFilter(warband);
-    const rows = db.prepare(`
-        SELECT ms.member_id, COALESCE(m.ingame_name, ms.name) AS name, ms.last_active, ms.activeness
-        FROM member_snapshots ms
-        JOIN members m ON m.id = ms.member_id AND m.active = 1
-        WHERE ms.snapshot_id = ? ${clause}
-        ORDER BY ms.last_seen_approx IS NULL, ms.last_seen_approx ASC
-    `).all(snapshot.id, ...extra);
-
-    const newIds = newMemberIds(snapshot.id);
-    const afkIds = afkMemberIds();
-    const scope = warband ? `${warband} · ` : '';
-    const lines = rows.map((r, i) =>
-        `\`${String(i + 1).padStart(2)}.\` **${r.name}**${badge(r.member_id, newIds, afkIds)} · ${r.last_active || 'unknown'} · ${r.activeness} act`
-    );
-
-    await interaction.reply({ embeds: buildPagedEmbeds({ title: `💤 ${scope}Inactivity`, lines, footer: snapshotDate(snapshot) }) });
-}
-
-async function handleActiveness(interaction, snapshot) {
-    const warband = interaction.options.getString('warband') || null;
-    const { clause, extra } = warbandFilter(warband);
-    const rows = db.prepare(`
-        SELECT ms.member_id, COALESCE(m.ingame_name, ms.name) AS name, ms.activeness, ms.last_active
-        FROM member_snapshots ms
-        JOIN members m ON m.id = ms.member_id AND m.active = 1
-        WHERE ms.snapshot_id = ? ${clause}
-        ORDER BY ms.activeness ASC
-    `).all(snapshot.id, ...extra);
-
-    const newIds = newMemberIds(snapshot.id);
-    const afkIds = afkMemberIds();
-    const scope = warband ? `${warband} · ` : '';
-    const lines = rows.map((r, i) =>
-        `\`${String(i + 1).padStart(2)}.\` **${r.name}**${badge(r.member_id, newIds, afkIds)} · ${r.activeness} act · ${r.last_active || 'unknown'}`
-    );
-
-    await interaction.reply({ embeds: buildPagedEmbeds({ title: `📊 ${scope}Activeness`, lines, footer: snapshotDate(snapshot) }) });
+    const lines = rankedLines(rows, snapshot, spec.detail);
+    await interaction.reply({ embeds: buildPagedEmbeds({ title: `${spec.emoji} ${scope}${spec.label(limit)}`, lines, footer: snapshotDate(snapshot) }) });
 }
 
 async function handleGrowth(interaction, snapshot) {
@@ -274,11 +239,9 @@ async function handleGrowth(interaction, snapshot) {
         .setColor(pickColor());
 
     rows.forEach((r, i) => {
-        const g = r.growth || 0;
-        const growthStr = signedPower(g);
         embed.addFields({
             name: `${medals[i]} ${r.name}`,
-            value: `${fmtPower(r.prev_power)} → **${fmtPower(r.current_power)}** (${growthStr})`,
+            value: `${fmtPower(r.prev_power)} → **${fmtPower(r.current_power)}** (${signedPower(r.growth)})`,
             inline: false,
         });
     });
@@ -338,11 +301,9 @@ async function handleSeasonGrowth(interaction, toNow) {
         return interaction.reply({ content: `No scan data found for **${season.name}**.`, flags: MessageFlags.Ephemeral });
     }
 
-    const lines = rows.map((r, i) => {
-        const g = r.end_power - r.start_power;
-        const growthStr = signedPower(g);
-        return `\`${String(i + 1).padStart(2)}.\` **${r.name}** · ${fmtPower(r.start_power)} → **${fmtPower(r.end_power)}** (${growthStr})`;
-    });
+    const lines = rows.map((r, i) =>
+        `\`${String(i + 1).padStart(2)}.\` **${r.name}** · ${fmtPower(r.start_power)} → **${fmtPower(r.end_power)}** (${signedPower(r.end_power - r.start_power)})`
+    );
 
     const title = toNow
         ? `📈 ${season.name} · Growth (start → now) (time in guild only)`
@@ -408,12 +369,8 @@ async function handleNoGrowth(interaction, snapshot) {
         return;
     }
 
-    const newIds = newMemberIds(snapshot.id);
-    const afkIds = afkMemberIds();
     const scope = warband ? `${warband} · ` : '';
-    const lines = rows.map((r, i) =>
-        `\`${String(i + 1).padStart(2)}.\` **${r.name}**${badge(r.member_id, newIds, afkIds)} · ${fmtPower(r.current_power)}`
-    );
+    const lines = rankedLines(rows, snapshot, r => fmtPower(r.current_power));
 
     await interaction.reply({ embeds: buildPagedEmbeds({ title: `📉 ${scope}No Power Growth`, lines, footer: 'Compared to previous snapshot' }) });
 }

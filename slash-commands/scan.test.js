@@ -3,7 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const botConfig = require('../utils/botConfig');
 const Database = require('better-sqlite3');
-const { MODE_OUTPUT_RE, MODE_FLAGS, loadInactiveRows } = require('./scan');
+const { MODE_OUTPUT_RE, MODE_FLAGS } = require('./scan');
+const { loadInactiveRows } = require('../utils/inactivity');
 
 test('MODE_OUTPUT_RE matches every mode result line, including the damage scan', () => {
 	assert.ok(MODE_OUTPUT_RE.test('GUILD_DUEL_DAMAGE: saved 40 entries for period 2026-10-19.'));

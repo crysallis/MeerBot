@@ -62,22 +62,20 @@ function pickRows(rows, subcommand) {
     return specific.length > 0 ? specific : rows.filter(r => r.subcommand === null);
 }
 
-function evaluatePermissions(interaction, command, subcommand = null) {
-    const db = require('./db');
+// The rules of one type ('role' or 'channel') that apply to command/subcommand, with pickRows precedence.
+function ruleRows(command, subcommand, type) {
+    const rows = require('./db').prepare(
+        `SELECT subcommand, value_id FROM command_permissions
+         WHERE command = ? AND (subcommand IS ? OR subcommand IS NULL) AND type = ?`
+    ).all(command, subcommand, type);
+    return pickRows(rows, subcommand);
+}
 
+function evaluatePermissions(interaction, command, subcommand = null) {
     let roleRows, channelRows;
     try {
-        const allRoleRows = db.prepare(
-            `SELECT subcommand, value_id FROM command_permissions
-             WHERE command = ? AND (subcommand IS ? OR subcommand IS NULL) AND type = 'role'`
-        ).all(command, subcommand);
-        roleRows = pickRows(allRoleRows, subcommand);
-
-        const allChannelRows = db.prepare(
-            `SELECT subcommand, value_id FROM command_permissions
-             WHERE command = ? AND (subcommand IS ? OR subcommand IS NULL) AND type = 'channel'`
-        ).all(command, subcommand);
-        channelRows = pickRows(allChannelRows, subcommand);
+        roleRows = ruleRows(command, subcommand, 'role');
+        channelRows = ruleRows(command, subcommand, 'channel');
     } catch (err) {
         console.error(`[permissions] DB read failed for ${command}/${subcommand ?? 'null'}: ${err.message}`);
         return { allowed: false, message: 'Bot is temporarily unavailable. Try again in a moment.' };
@@ -119,4 +117,4 @@ function configuredAccess(interaction, command) {
     return rows.some(r => roles?.has(r.value_id));
 }
 
-module.exports = { PERMS, getPerm, enforce, enforcePermissions, evaluatePermissions, configuredAccess, pickRows };
+module.exports = { PERMS, getPerm, enforce, enforcePermissions, evaluatePermissions, configuredAccess, pickRows, ruleRows };

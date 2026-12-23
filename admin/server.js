@@ -10,6 +10,7 @@ const { exec } = require('child_process');
 const botConfig = require('../utils/botConfig');
 const db = require('../utils/db');
 const { linkDiscord } = require('../utils/members');
+const { parseOverrideRoles } = require('../utils/guildRegistry');
 const { MONTHLY_LAST_DAY } = require('../utils/jobScheduler');
 const auth = require('./auth');
 const { replacePermGroup, PermRuleError } = require('./permissionRules');
@@ -974,7 +975,7 @@ app.put('/api/warbands/:id/guild', (req, res) => {
 // GET /api/guilds
 app.get('/api/guilds', (req, res) => {
     try {
-        res.json(db.getGuilds().map(g => ({ ...g, override_role_ids: JSON.parse(g.override_role_ids) })));
+        res.json(db.getGuilds().map(g => ({ ...g, override_role_ids: parseOverrideRoles(g.override_role_ids) })));
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
