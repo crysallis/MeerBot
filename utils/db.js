@@ -972,17 +972,6 @@ function insertClaudeUsage({ feature, refId, inputTokens, outputTokens, targetCo
         VALUES (?, ?, ?, ?, ?)`).run(feature, refId, inputTokens, outputTokens, targetCount);
 }
 
-function insertTranslationUsage({ messageId, inputTokens, outputTokens, targetCount }) {
-    insertClaudeUsage({ feature: 'translation', refId: messageId, inputTokens, outputTokens, targetCount });
-}
-
-function insertAskUsage({ userId, inputTokens, outputTokens }) {
-    insertClaudeUsage({ feature: 'ask', refId: userId, inputTokens, outputTokens });
-}
-
-function insertNewsletterUsage({ issueNumber, inputTokens, outputTokens }) {
-    insertClaudeUsage({ feature: 'newsletter', refId: String(issueNumber), inputTokens, outputTokens });
-}
 
 function insertAskFlag({ userId, question, answer, source }) {
     db.prepare(`INSERT INTO ask_flags (user_id, question, answer, source)
@@ -1177,9 +1166,6 @@ module.exports.insertRelayMessage = insertRelayMessage;
 module.exports.getRelayMessageByMessageId = getRelayMessageByMessageId;
 module.exports.getRelayMessagesByGroupId = getRelayMessagesByGroupId;
 module.exports.insertClaudeUsage = insertClaudeUsage;
-module.exports.insertTranslationUsage = insertTranslationUsage;
-module.exports.insertAskUsage = insertAskUsage;
-module.exports.insertNewsletterUsage = insertNewsletterUsage;
 module.exports.insertAskFlag = insertAskFlag;
 module.exports.setRelayMessageGroupId = setRelayMessageGroupId;
 module.exports.updateRelayMessageText = updateRelayMessageText;

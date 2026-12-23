@@ -87,17 +87,6 @@ test('silenceNonMember does not affect a different user', () => {
     assert.equal(isSilencedNonMember(userB), false);
 });
 
-test('db.insertAskUsage writes a row into the shared claude_usage table', () => {
-    const userId = `test-user-usage-${Date.now()}`;
-    db.insertAskUsage({ userId, inputTokens: 1234, outputTokens: 56 });
-    const row = db.prepare("SELECT * FROM claude_usage WHERE feature = 'ask' AND ref_id = ?").get(userId);
-    assert.ok(row, 'expected a row to be inserted');
-    assert.equal(row.input_tokens, 1234);
-    assert.equal(row.output_tokens, 56);
-    assert.equal(row.target_count, null, 'ask rows have no target_count');
-    db.prepare("DELETE FROM claude_usage WHERE feature = 'ask' AND ref_id = ?").run(userId);
-});
-
 test('db.insertAskFlag writes a row with the given source', () => {
     const userId = `test-user-flag-${Date.now()}`;
     db.insertAskFlag({ userId, question: 'q', answer: 'a', source: 'auto' });

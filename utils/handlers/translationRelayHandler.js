@@ -1,10 +1,8 @@
 const { WebhookClient } = require('discord.js');
-const Anthropic = require('@anthropic-ai/sdk');
 const db = require('../db');
 const botConfig = require('../botConfig');
 const { splitForDiscord, outputTokenBudget, DISCORD_CONTENT_MAX_LEN } = require('../relayLimits');
-
-const anthropic = new Anthropic();
+const { complete, extractJson, stripCodeFence } = require('../claude');
 
 const QUOTE_MAX_LEN = 100;
 
@@ -79,61 +77,15 @@ async function sendViaWebhook(channelRow, channel, payload) {
     }
 }
 
-// Safety net, kept even after the system prompt explicitly forbids code fences (2026-08-09
-// probe: 3/3 fenced with the old "Output ONLY" wording alone, 0/3 fenced once the prompt
-// named the fence directly and told the model not to add one) -- an explicit instruction
-// makes it rare, not guaranteed, so this stays as defense-in-depth rather than being removed.
-function stripCodeFence(text) {
-    const fenced = text.match(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/);
-    return fenced ? fenced[1].trim() : text;
-}
+const parseTranslationJson = extractJson;
 
-function firstJsonObject(text) {
-    const start = text.indexOf('{');
-    if (start === -1) return null;
-    let depth = 0;
-    let inString = false;
-    let escaped = false;
-    for (let i = start; i < text.length; i++) {
-        const ch = text[i];
-        if (inString) {
-            if (escaped) escaped = false;
-            else if (ch === '\\') escaped = true;
-            else if (ch === '"') inString = false;
-        } else if (ch === '"') {
-            inString = true;
-        } else if (ch === '{') {
-            depth++;
-        } else if (ch === '}') {
-            depth--;
-            if (depth === 0) return text.slice(start, i + 1);
-        }
-    }
-    return null;
-}
-
-// Haiku occasionally appends a note or a second object after valid JSON, which JSON.parse rejects
-// outright ("Unexpected non-whitespace character after JSON"). Fall back to the first complete object.
-function parseTranslationJson(raw) {
-    const text = stripCodeFence(raw);
-    try {
-        return JSON.parse(text);
-    } catch (err) {
-        const candidate = firstJsonObject(text);
-        if (candidate) {
-            try { return JSON.parse(candidate); } catch { /* fall through to the original error */ }
-        }
-        err.message += ` | raw reply starts: ${JSON.stringify(raw.slice(0, 300))}`;
-        throw err;
-    }
-}
-
-async function callClaude(sourceLanguage, targetLanguages, lines) {
+async function callClaude(sourceLanguage, targetLanguages, lines, refId) {
     const numberedLines = lines.map((l, i) => `${i + 1}. ${l}`).join('\n');
-    const maxTokens = outputTokenBudget(lines, targetLanguages.length); // scales with text length, not just line count
-    const response = await anthropic.messages.create({
-        model: 'claude-haiku-4-5',
-        max_tokens: maxTokens,
+    const { text: raw } = await complete({
+        feature: 'translation',
+        refId,
+        targetCount: targetLanguages.length,
+        maxTokens: outputTokenBudget(lines, targetLanguages.length),
         system: [
             'You are a chat relay bot, translating casual Discord messages for a gaming guild based on AFK Journey.',
             'Preserve tone, slang, and emotes/emoji as-is where they don\'t need translation.',
@@ -148,8 +100,7 @@ async function callClaude(sourceLanguage, targetLanguages, lines) {
             content: `Source language: ${sourceLanguage}\nTarget languages: ${targetLanguages.join(', ')}\n\nMessage (${lines.length} line(s)):\n${numberedLines}`,
         }],
     });
-    const raw = response.content[0].text.trim();
-    const parsed = parseTranslationJson(raw); // throws on malformed JSON -- caller catches
+    const parsed = parseTranslationJson(raw);
     for (const lang of targetLanguages) {
         if (!Array.isArray(parsed[lang]) || parsed[lang].length !== lines.length) {
             throw new Error(`Expected an array of ${lines.length} line(s) for ${lang}, got: ${JSON.stringify(parsed[lang])}`);
@@ -158,7 +109,7 @@ async function callClaude(sourceLanguage, targetLanguages, lines) {
             if (typeof line !== 'string') throw new Error(`Non-string entry in ${lang} translation array`);
         }
     }
-    return { translations: parsed, usage: response.usage };
+    return { translations: parsed };
 }
 
 // Per-relay_group promise chain -- keeps relayed copies posted in arrival order even
@@ -296,22 +247,11 @@ async function processTranslationRelay(client, batch) {
 
     const targetLanguages = targetChannels.map(c => c.language);
     let translations = null;
-    let usage = null;
     try {
-        const result = await module.exports.callClaude(sourceChannelRow.language, targetLanguages, messages.map(m => m.text));
+        const result = await module.exports.callClaude(sourceChannelRow.language, targetLanguages, messages.map(m => m.text), messages[0].messageId);
         translations = result.translations;
-        usage = result.usage;
     } catch (err) {
         console.error('[TranslationRelay] Claude translation failed:', err.message);
-    }
-
-    if (translations) {
-        db.insertTranslationUsage({
-            messageId: messages[0].messageId,
-            inputTokens: usage.input_tokens,
-            outputTokens: usage.output_tokens,
-            targetCount: targetLanguages.length,
-        });
     }
 
     for (const targetRow of targetChannels) {
@@ -488,7 +428,7 @@ async function resyncRelayGroup(client, sourceRow, rebuiltBatch, replyMessageId 
     const targetLanguages = siblings.map(s => s.language);
     let translations = null;
     try {
-        const result = await module.exports.callClaude(sourceChannelRow.language, targetLanguages, rebuiltBatch.map(e => e.text));
+        const result = await module.exports.callClaude(sourceChannelRow.language, targetLanguages, rebuiltBatch.map(e => e.text), sourceRow.message_id);
         translations = result.translations;
     } catch (err) {
         console.error('[TranslationRelay] Re-translation on edit/delete failed, leaving stale copies:', err.message);

@@ -119,7 +119,14 @@ Done notes:
 - `format.js`: one `fmtPower(val, empty = '·')`, which also removes the em-dash defaults.
 - `utils/anniversaryMath.js`: `milestoneFor`, `isNMonthsLater` and a clamped `nextAnniversary`. Delete the newsletter copy.
 
-## Phase 5 · `utils/claude.js` (B3, A17)
+## Phase 5 · `utils/claude.js` (B3, A17) (DONE 2026-12-23)
+
+Done notes:
+
+- Usage is now recorded whenever the API answers, including when the reply then fails to parse (those tokens were billed). Before, translation only logged after a successful parse.
+- The OG message logs as `feature='anniversary'`, `ref_id` = the in-game name. Relay edit/delete re-translations log as `translation` under the source anchor's message id.
+- The OG message moved from the dated `claude-haiku-4-5-20251001` id to the `claude-haiku-4-5` alias the other Haiku calls already used.
+- `parseTranslationJson`/`stripCodeFence` stay exported from the relay handler as aliases of the `claude.js` versions, so callers and tests did not move.
 
 - One client, model id constants, and `extractJson` (brace matching, which replaces ask's `lastIndexOf`).
 - `complete({feature, refId, model, system, messages, maxTokens, targetCount})` always writes `claude_usage`. That fixes the OG and `resyncRelayGroup` gaps.

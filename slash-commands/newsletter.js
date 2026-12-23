@@ -1,13 +1,12 @@
 const { SlashCommandBuilder, AttachmentBuilder, MessageFlags } = require('discord.js');
-const Anthropic = require('@anthropic-ai/sdk');
 const db = require('../utils/db');
 const { enforcePermissions } = require('../utils/permissions');
 const { milestoneFor } = require('../utils/anniversaryMath');
 const { buildPagedEmbeds, ts } = require('../utils/discordText');
+const { complete, MODELS } = require('../utils/claude');
 
 const NEWSLETTER_CHANNEL_ID = process.env.NEWSLETTER_CHANNEL_ID || '1303788137876684931';
 
-const anthropic = new Anthropic();
 
 function lastNewsletterDate() {
     const row = db.prepare('SELECT MAX(posted_at) AS d FROM newsletters').get();
@@ -262,9 +261,11 @@ async function handleGenerate(interaction) {
 
     let draft;
     try {
-        const response = await anthropic.messages.create({
-            model: 'claude-sonnet-4-6',
-            max_tokens: 1500,
+        const { text } = await complete({
+            feature: 'newsletter',
+            refId: issueCount,
+            model: MODELS.writer,
+            maxTokens: 1500,
             system: [
                 'You are helping write a newsletter for RiffRaff, a competitive AFK Journey guild on Discord.',
                 'The newsletter is written by Kit, the guild leader (Riff of RiffRaff).',
@@ -276,12 +277,7 @@ async function handleGenerate(interaction) {
             ].join(' '),
             messages: [{ role: 'user', content: userMessage }],
         });
-        draft = response.content[0].text.trim();
-        db.insertNewsletterUsage({
-            issueNumber: issueCount,
-            inputTokens: response.usage.input_tokens,
-            outputTokens: response.usage.output_tokens,
-        });
+        draft = text;
     } catch (err) {
         console.error('[Newsletter] Claude generation failed:', err.message);
         return interaction.editReply({ content: '❌ Claude generation failed. Check bot logs.' });

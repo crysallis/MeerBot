@@ -16,12 +16,12 @@ function fakeClient() {
 async function ask(userId, question, modelReply) {
     const sentToClaude = [];
     const replies = [];
-    const saved = { create: MessagesProto.create, usage: db.insertAskUsage, flag: db.insertAskFlag };
+    const saved = { create: MessagesProto.create, usage: db.insertClaudeUsage, flag: db.insertAskFlag };
     MessagesProto.create = async body => {
         sentToClaude.push(body);
         return { usage: { input_tokens: 1, output_tokens: 1 }, content: [{ text: JSON.stringify(modelReply) }] };
     };
-    db.insertAskUsage = () => {};
+    db.insertClaudeUsage = () => {};
     db.insertAskFlag = () => {};
     try {
         const message = {
@@ -33,7 +33,7 @@ async function ask(userId, question, modelReply) {
         await handleAsk(message, fakeClient());
     } finally {
         MessagesProto.create = saved.create;
-        db.insertAskUsage = saved.usage;
+        db.insertClaudeUsage = saved.usage;
         db.insertAskFlag = saved.flag;
     }
     return { sentToClaude, replies };
@@ -78,7 +78,7 @@ async function mention(content, over = {}) {
     const sentToClaude = [];
     const replies = [];
     const saved = {
-        create: MessagesProto.create, usage: db.insertAskUsage, flag: db.insertAskFlag,
+        create: MessagesProto.create, usage: db.insertClaudeUsage, flag: db.insertAskFlag,
         rule: messageReactions.matchesReactionRule,
     };
     MessagesProto.create = async body => {
@@ -86,7 +86,7 @@ async function mention(content, over = {}) {
         return { usage: { input_tokens: 1, output_tokens: 1 }, content: [{ text: JSON.stringify(over.modelReply || { reply: 'channel answer', flagged: false }) }] };
     };
     const flags = [];
-    db.insertAskUsage = () => {};
+    db.insertClaudeUsage = () => {};
     db.insertAskFlag = f => { flags.push(f); };
     messageReactions.matchesReactionRule = () => over.ruleMatches === true;
     const userId = over.userId || `chan-user-${++mentionCounter}`;
@@ -108,7 +108,7 @@ async function mention(content, over = {}) {
         await handleAsk(message, { user: { id: BOT_ID }, guilds: { cache: new Map() } });
     } finally {
         MessagesProto.create = saved.create;
-        db.insertAskUsage = saved.usage;
+        db.insertClaudeUsage = saved.usage;
         db.insertAskFlag = saved.flag;
         messageReactions.matchesReactionRule = saved.rule;
     }

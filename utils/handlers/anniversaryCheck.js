@@ -1,6 +1,6 @@
 const { EmbedBuilder } = require('discord.js');
-const Anthropic = require('@anthropic-ai/sdk');
 const db = require('../db');
+const { complete } = require('../claude');
 const { logJobRun } = require('../jobLog');
 const botConfig = require('../botConfig');
 const { pickColor } = require('../colors');
@@ -8,8 +8,6 @@ const { milestoneFor } = require('../anniversaryMath');
 
 const OG_ROLE_ID = '1502845579661672478';
 const OG_THRESHOLD_YEARS = 2;
-const anthropic = new Anthropic();
-
 
 async function grantOgRole(client, discordId, ingameName) {
     try {
@@ -29,9 +27,10 @@ async function grantOgRole(client, discordId, ingameName) {
 async function generateOgMessage(ingameName, years, mention) {
     const yearLabel = `${years} year${years === 1 ? '' : 's'}`;
     try {
-        const response = await anthropic.messages.create({
-            model: 'claude-haiku-4-5-20251001',
-            max_tokens: 300,
+        const { text: raw } = await complete({
+            feature: 'anniversary',
+            refId: ingameName,
+            maxTokens: 300,
             messages: [{
                 role: 'user',
                 content: `Write a short Discord announcement for a guild member reaching ${yearLabel} in an AFK Journey guild called RiffRaff. Their name is ${ingameName}.
@@ -48,7 +47,6 @@ Rules:
 - Output only the message body, no title, no quotes around it`,
             }],
         });
-        const raw = response.content[0].text.trim();
         return raw.replace(ingameName, mention);
     } catch (err) {
         console.error('[AnniversaryCheck] Claude generation failed, using fallback:', err.message);

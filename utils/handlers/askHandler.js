@@ -1,18 +1,15 @@
 const fs = require('fs');
 const path = require('path');
 const { EmbedBuilder } = require('discord.js');
-const Anthropic = require('@anthropic-ai/sdk');
 const { COMMANDS } = require('../../slash-commands/help.js');
 const { buildCapabilitySummary, visibleCommands } = require('./askCapabilities');
 const { getChannelGuideText } = require('../askChannelGuide');
-const { stripCodeFence } = require('./translationRelayHandler');
+const { complete, stripCodeFence, jsonObjects } = require('../claude');
 const { pickColor } = require('../colors');
 const botConfig = require('../botConfig');
 const db = require('../db');
 const { formatGuildNames } = require('../guildEntries');
 const messageReactions = require('../messageReactions');
-
-const anthropic = new Anthropic();
 
 const RATE_LIMIT_MAX = 10;
 const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1 hour
@@ -117,24 +114,29 @@ function recordExchange(userId, question, answer) {
     rateLimitLog.set(userId, entries);
 }
 
-function readReplyObject(candidate) {
-    try {
-        const parsed = JSON.parse(stripCodeFence(candidate));
-        if (typeof parsed.reply === 'string' && typeof parsed.flagged === 'boolean') return parsed;
-    } catch { /* not JSON */ }
-    return null;
-}
+const isReplyObject = o => o && typeof o.reply === 'string' && typeof o.flagged === 'boolean';
 
 // Haiku sometimes writes prose first and the JSON object after it (mostly on
 // follow-up questions), so a whole-string parse fails and the raw text, JSON
 // blob included, used to be posted. Fall back to the last {"reply": ...} object.
 function parseAskResponse(raw) {
-    const whole = raw ? readReplyObject(raw) : null;
-    if (whole) return { text: whole.reply, flagged: whole.flagged, structured: true };
-    const at = raw ? raw.lastIndexOf('{"reply"') : -1;
-    const tail = at >= 0 ? readReplyObject(raw.slice(at)) : null;
-    if (tail) return { text: tail.reply, flagged: tail.flagged, structured: true };
+    let whole = null;
+    try { whole = JSON.parse(stripCodeFence(raw)); } catch { /* not one JSON value */ }
+    const found = isReplyObject(whole) ? whole : [...jsonObjects(raw)].filter(isReplyObject).at(-1);
+    if (found) return { text: found.reply, flagged: found.flagged, structured: true };
     return { text: raw || '', flagged: false, structured: false };
+}
+
+async function answer({ refId, system, messages }) {
+    const { text: raw } = await complete({ feature: 'ask', refId, system, messages });
+    const parsed = parseAskResponse(raw);
+    if (!parsed.structured) {
+        console.error('[AskHandler] Failed to parse structured response, falling back to raw text:', raw?.slice(0, 80));
+    }
+    return {
+        text: parsed.text || "I couldn't come up with an answer to that — try `/help` for the full command list.",
+        flagged: parsed.flagged,
+    };
 }
 
 const DM_INTRO = 'A guild member has DMed you asking what you can do or how to do something.';
@@ -229,28 +231,14 @@ async function handleChannelMention(message, client) {
             checkinNote: '',
         });
 
-        const response = await anthropic.messages.create({
-            model: 'claude-haiku-4-5',
-            max_tokens: 1024,
+        const { text, flagged } = await answer({
+            refId: message.author.id,
             system,
             messages: [{ role: 'user', content: question }],
         });
-
-        db.insertAskUsage({
-            userId: message.author.id,
-            inputTokens: response.usage.input_tokens,
-            outputTokens: response.usage.output_tokens,
-        });
-
-        const raw = response.content?.[0]?.text?.trim();
-        const parsed = parseAskResponse(raw);
-        if (!parsed.structured) {
-            console.error('[AskHandler] Failed to parse structured response, falling back to raw text:', raw?.slice(0, 80));
-        }
-        const text = parsed.text || "I couldn't come up with an answer to that — try `/help` for the full command list.";
         await reply(text);
 
-        if (parsed.flagged) {
+        if (flagged) {
             db.insertAskFlag({ userId: message.author.id, question, answer: text, source: 'auto' });
         }
     } catch (err) {
@@ -321,26 +309,11 @@ async function handleAsk(message, client) {
             { role: 'assistant', content: e.answer },
         ]));
 
-        const response = await anthropic.messages.create({
-            model: 'claude-haiku-4-5',
-            max_tokens: 1024,
+        const { text, flagged } = await answer({
+            refId: message.author.id,
             system,
             messages: [...history, { role: 'user', content: message.content }],
         });
-
-        db.insertAskUsage({
-            userId: message.author.id,
-            inputTokens: response.usage.input_tokens,
-            outputTokens: response.usage.output_tokens,
-        });
-
-        const raw = response.content?.[0]?.text?.trim();
-        const parsed = parseAskResponse(raw);
-        if (!parsed.structured) {
-            console.error('[AskHandler] Failed to parse structured response, falling back to raw text:', raw?.slice(0, 80));
-        }
-        const text = parsed.text || "I couldn't come up with an answer to that — try `/help` for the full command list.";
-        const flagged = parsed.flagged;
 
         const sent = await message.reply(text + REPORT_HINT);
         // A flagged (off-topic or refused) answer stays out of the conversation
