@@ -1,10 +1,10 @@
-import { escHtml } from './utils.js';
+import { escHtml, api } from './utils.js';
 
 let ssData = { fetched_at: null, categories: [], uncategorised: [] };
 
 export async function loadServerStructure() {
   try {
-    ssData = await fetch('/api/server-structure').then(r => r.json());
+    ssData = await api('/api/server-structure');
   } catch {
     ssData = { fetched_at: null, categories: [], uncategorised: [] };
   }
@@ -60,7 +60,7 @@ function categoryBlock(cat) {
     </div>`;
 }
 
-export function renderServerStructure() {
+function renderServerStructure() {
   const treeEl = document.getElementById('ssTree');
   const fetchedEl = document.getElementById('ssFetchedAt');
   if (!treeEl) return;
@@ -90,9 +90,7 @@ export async function refreshServerStructure() {
   statusEl.textContent = 'Refreshing...';
   statusEl.style.color = 'var(--color-base-content)';
   try {
-    const res = await fetch('/api/server-structure/refresh', { method: 'POST' });
-    const data = await res.json();
-    if (!data.ok) throw new Error(data.error);
+    await api('/api/server-structure/refresh', { method: 'POST' });
     await loadServerStructure();
     statusEl.textContent = 'Refreshed!';
     statusEl.style.color = 'var(--color-success)';

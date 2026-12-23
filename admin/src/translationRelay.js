@@ -1,11 +1,11 @@
-import { escHtml } from './utils.js';
+import { escHtml, api, act, fillChannelSelect } from './utils.js';
 import { state } from './state.js';
 
 let relayData = [];
 
 export async function loadTranslationRelay() {
     try {
-        relayData = await fetch('/api/translation-relay').then(r => r.json());
+        relayData = await api('/api/translation-relay');
     } catch {
         relayData = [];
     }
@@ -15,7 +15,7 @@ export async function loadTranslationRelay() {
 
 async function loadBatchTimeout() {
     try {
-        const { seconds } = await fetch('/api/translation-relay/batch-timeout').then(r => r.json());
+        const { seconds } = await api('/api/translation-relay/batch-timeout');
         const input = document.getElementById('relayBatchTimeout');
         if (input) input.value = seconds;
     } catch {
@@ -28,7 +28,7 @@ function channelLabel(channelId) {
     return ch ? `${ch.name} (${channelId})` : channelId;
 }
 
-export function renderTranslationRelay() {
+function renderTranslationRelay() {
     const tbody = document.getElementById('translationRelayBody');
     if (!tbody) return;
     if (!relayData.length) {
@@ -51,11 +51,7 @@ export function renderTranslationRelay() {
         }
     }
 
-    const select = document.getElementById('newRelayChannel');
-    if (select) {
-        select.innerHTML = '<option value="">— choose a channel —</option>' +
-            state.channelList.map(ch => `<option value="${ch.id}">${escHtml(ch.name)} (${ch.id})</option>`).join('');
-    }
+    fillChannelSelect(document.getElementById('newRelayChannel'), { blank: '— choose a channel —' });
 }
 
 async function addRelayChannel() {
@@ -66,16 +62,7 @@ async function addRelayChannel() {
         alert('Channel, language, and flag emoji are all required.');
         return;
     }
-    const res = await fetch('/api/translation-relay', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ channelId, language, flagEmoji }),
-    });
-    const body = await res.json();
-    if (!res.ok) {
-        alert(body.error || 'Failed to add channel');
-        return;
-    }
+    if (!await act('Failed to add channel', '/api/translation-relay', { method: 'POST', body: { channelId, language, flagEmoji } })) return;
     document.getElementById('newRelayLanguage').value = '';
     document.getElementById('newRelayFlag').value = '';
     await loadTranslationRelay();
@@ -83,12 +70,7 @@ async function addRelayChannel() {
 
 async function removeRelayChannel(id, label) {
     if (!confirm(`Remove ${label} from the translation relay?`)) return;
-    const res = await fetch(`/api/translation-relay/${id}`, { method: 'DELETE' });
-    if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        alert(body.error || 'Failed to remove channel');
-        return;
-    }
+    if (!await act('Failed to remove channel', `/api/translation-relay/${id}`, { method: 'DELETE' })) return;
     await loadTranslationRelay();
 }
 
@@ -96,14 +78,10 @@ async function saveBatchTimeout() {
     const input = document.getElementById('relayBatchTimeout');
     const status = document.getElementById('relayBatchTimeoutStatus');
     const seconds = Number(input.value);
-    const res = await fetch('/api/translation-relay/batch-timeout', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ seconds }),
-    });
-    const body = await res.json();
-    if (!res.ok) {
-        status.textContent = body.error || 'Failed to save';
+    try {
+        await api('/api/translation-relay/batch-timeout', { method: 'PUT', body: { seconds } });
+    } catch (err) {
+        status.textContent = err.message || 'Failed to save';
         return;
     }
     status.textContent = 'Saved.';

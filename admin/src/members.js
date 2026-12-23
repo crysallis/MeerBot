@@ -1,5 +1,6 @@
 import { state } from './state.js';
-import { escapeHtml } from './utils.js';
+import { escHtml, api, act } from './utils.js';
+import { createChipPicker } from './chipPicker.js';
 
 let memberList   = [];
 let warbandsList = [];
@@ -8,9 +9,9 @@ let guildsList   = [];
 export async function loadMembers() {
   try {
     [memberList, warbandsList, guildsList] = await Promise.all([
-      fetch('/api/members').then(r => r.json()),
-      fetch('/api/warbands').then(r => r.json()),
-      fetch('/api/guilds').then(r => r.json()),
+      api('/api/members'),
+      api('/api/warbands'),
+      api('/api/guilds'),
     ]);
   } catch {
     memberList = []; warbandsList = []; guildsList = [];
@@ -146,7 +147,7 @@ function guildSelect(selectedId, onChange) {
   return sel;
 }
 
-export function renderWarbands() {
+function renderWarbands() {
   const body = document.getElementById('warbandsBody');
   if (!body) return;
   if (!warbandsList.length) {
@@ -157,7 +158,7 @@ export function renderWarbands() {
   for (const w of warbandsList) {
     const tr = document.createElement('tr');
     const tdName = document.createElement('td');
-    tdName.innerHTML = `<b>${escapeHtml(w.name)}</b>`;
+    tdName.innerHTML = `<b>${escHtml(w.name)}</b>`;
     const tdGuild = document.createElement('td');
     tdGuild.appendChild(guildSelect(w.guild_id, v => setWarbandGuild(w.id, v)));
     const tdLeader = document.createElement('td');
@@ -186,23 +187,7 @@ export function renderWarbands() {
   }
 }
 
-const GUILD_CHIP_STYLE = 'background:var(--color-base-300);border-radius:3px;padding:2px 8px;font-size:12px;display:inline-flex;align-items:center;gap:4px';
-const GUILD_X_STYLE = 'background:none;border:none;cursor:pointer;padding:0;font-size:14px;line-height:1';
-
-function guildChip(label, onRemove) {
-  const span = document.createElement('span');
-  span.setAttribute('style', GUILD_CHIP_STYLE);
-  span.appendChild(document.createTextNode(label));
-  const btn = document.createElement('button');
-  btn.className = 'muted-note';
-  btn.setAttribute('style', GUILD_X_STYLE);
-  btn.textContent = '×';
-  btn.addEventListener('click', onRemove);
-  span.appendChild(btn);
-  return span;
-}
-
-export function renderGuilds() {
+function renderGuilds() {
   const body = document.getElementById('guildsBody');
   if (!body) return;
   if (!guildsList.length) {
@@ -213,100 +198,62 @@ export function renderGuilds() {
   for (const g of guildsList) {
     const tr = document.createElement('tr');
     const tdName = document.createElement('td');
-    tdName.innerHTML = `<b>${escapeHtml(g.name)}</b>`;
+    tdName.innerHTML = `<b>${escHtml(g.name)}</b>`;
     const tdRoles = document.createElement('td');
 
-    const chips = document.createElement('div');
-    chips.style.cssText = 'display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px;min-height:20px';
-    chips.replaceChildren(...g.override_role_ids.map(id => {
-      const name = state.roleList.find(r => r.id === id)?.name ?? id;
-      return guildChip(name, () => setGuildOverrideRoles(g.id, g.override_role_ids.filter(x => x !== id)));
-    }));
-
-    const sel = document.createElement('select');
-    sel.appendChild(new Option('-- add override role --', ''));
-    for (const r of state.roleList) {
-      if (!g.override_role_ids.includes(r.id)) sel.appendChild(new Option(r.name, r.id));
-    }
-    sel.addEventListener('change', () => {
-      if (!sel.value) return;
-      setGuildOverrideRoles(g.id, [...g.override_role_ids, sel.value]);
+    const roleName = id => state.roleList.find(r => r.id === id)?.name ?? id;
+    const picker = createChipPicker({
+      options: state.roleList.map(r => ({ value: r.id, label: r.name })),
+      initial: g.override_role_ids.map(id => ({ value: id, label: roleName(id) })),
+      placeholder: '-- add override role --',
+      onChange: selected => setGuildOverrideRoles(g.id, selected.map(e => e.value)),
     });
-
-    tdRoles.append(chips, sel);
+    tdRoles.appendChild(picker.el);
     tr.append(tdName, tdRoles);
     body.appendChild(tr);
   }
 }
 
-export async function setWarbandGuild(id, guild_id) {
-  const res = await fetch(`/api/warbands/${id}/guild`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ guild_id }),
-  });
-  const data = await res.json();
-  if (!data.ok) { alert('Failed: ' + data.error); }
+async function setWarbandGuild(id, guild_id) {
+  await act('Failed', `/api/warbands/${id}/guild`, { method: 'PUT', body: { guild_id } });
   await loadMembers();
 }
 
-export async function setWarbandRoles(id, patch) {
-  const res = await fetch(`/api/warbands/${id}/roles`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(patch),
-  });
-  const data = await res.json();
-  if (!data.ok) { alert('Failed: ' + data.error); }
+async function setWarbandRoles(id, patch) {
+  await act('Failed', `/api/warbands/${id}/roles`, { method: 'PUT', body: patch });
   await loadMembers();
 }
 
-export async function setGuildOverrideRoles(id, roleIds) {
-  const res = await fetch(`/api/guilds/${id}/override-roles`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ role_ids: roleIds }),
-  });
-  const data = await res.json();
-  if (!data.ok) { alert('Failed: ' + data.error); }
+async function setGuildOverrideRoles(id, roleIds) {
+  await act('Failed', `/api/guilds/${id}/override-roles`, { method: 'PUT', body: { role_ids: roleIds } });
   await loadMembers();
 }
 
-export async function approveMember(id) {
-  const res = await fetch(`/api/members/${id}/approve`, { method: 'POST' });
-  const data = await res.json();
-  if (!data.ok) { alert('Approve failed: ' + data.error); return; }
-  await loadMembers();
+async function approveMember(id) {
+  if (await act('Approve failed', `/api/members/${id}/approve`, { method: 'POST' })) await loadMembers();
 }
 
-export function findMember(id) { return memberList.find(m => m.id === id); }
+const findMember = id => memberList.find(m => m.id === id);
 
-export async function renameMember(id) {
+async function renameMember(id) {
   const m = findMember(id); if (!m) return;
   const current = m.ingame_name;
   const newName = prompt(`Rename "${current}" to (if the new name already exists, they will be merged):`, current);
   if (!newName || newName.trim() === current) return;
-  const res = await fetch(`/api/members/${id}`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ingame_name: newName.trim() }),
-  });
-  const data = await res.json();
-  if (!data.ok) { alert('Rename failed: ' + data.error); return; }
-  await loadMembers();
+  if (await act('Rename failed', `/api/members/${id}`, { method: 'PUT', body: { ingame_name: newName.trim() } })) await loadMembers();
 }
 
-export async function linkMember(id) {
+async function linkMember(id) {
   const m = findMember(id); if (!m) return;
   const discordId = prompt(`Discord user ID to link to "${m.ingame_name}" (blank to unlink):`, m.discord_id || '');
   if (discordId === null) return;
-  const res = await fetch(`/api/members/${id}/link`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ discord_id: discordId.trim() }),
-  });
-  const data = await res.json();
-  if (!data.ok) { alert('Link failed: ' + data.error); return; }
+  const data = await act('Link failed', `/api/members/${id}/link`, { method: 'POST', body: { discord_id: discordId.trim() } });
+  if (!data) return;
   if (data.unlinked_from) alert(`That Discord account was unlinked from ${data.unlinked_from}.`);
   await loadMembers();
 }
 
-export async function mergeMemberPrompt(dropId) {
+async function mergeMemberPrompt(dropId) {
   const m = findMember(dropId); if (!m) return;
   const dropName = m.ingame_name;
   const keepName = prompt(`Merge "${dropName}" INTO which existing member? (this removes "${dropName}")`);
@@ -314,69 +261,35 @@ export async function mergeMemberPrompt(dropId) {
   const keep = memberList.find(x => x.ingame_name.toLowerCase() === keepName.trim().toLowerCase());
   if (!keep) { alert(`No member named "${keepName}".`); return; }
   if (keep.id === dropId) { alert('Cannot merge a member into itself.'); return; }
-  const res = await fetch('/api/members/merge', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ keepId: keep.id, dropId }),
-  });
-  const data = await res.json();
-  if (!data.ok) { alert('Merge failed: ' + data.error); return; }
+  if (await act('Merge failed', '/api/members/merge', { method: 'POST', body: { keepId: keep.id, dropId } })) await loadMembers();
+}
+
+async function setWarband(id, value) {
+  await act('Failed', `/api/members/${id}/warband`, { method: 'POST', body: { warband_id: value ? Number(value) : null } });
   await loadMembers();
 }
 
-export async function setWarband(id, value) {
-  const warband_id = value ? Number(value) : null;
-  const res = await fetch(`/api/members/${id}/warband`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ warband_id }),
-  });
-  const data = await res.json();
-  if (!data.ok) { alert('Failed: ' + data.error); }
-  await loadMembers();
-}
-
-export async function setIngameId(id, value) {
-  const res = await fetch(`/api/members/${id}/ingame-id`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ingame_id: value || null }),
-  });
-  const data = await res.json();
-  if (!data.ok) alert('Failed: ' + data.error);
+async function setIngameId(id, value) {
+  await act('Failed', `/api/members/${id}/ingame-id`, { method: 'POST', body: { ingame_id: value || null } });
 }
 
 export async function addWarband() {
   const input = document.getElementById('newWarbandName');
   const name = input.value.trim();
   if (!name) return;
-  const res = await fetch('/api/warbands', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name }),
-  });
-  const data = await res.json();
-  if (!data.ok) { alert('Add failed: ' + data.error); return; }
+  if (!await act('Add failed', '/api/warbands', { method: 'POST', body: { name } })) return;
   input.value = '';
   await loadMembers();
 }
 
-export async function renameWarbandUI(id) {
+async function renameWarbandUI(id) {
   const wb = warbandsList.find(w => w.id === id); if (!wb) return;
   const current = wb.name;
   const name = prompt(`Rename warband "${current}" to (updates everywhere):`, current);
   if (!name || name.trim() === current) return;
-  const res = await fetch(`/api/warbands/${id}`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: name.trim() }),
-  });
-  const data = await res.json();
-  if (!data.ok) { alert('Rename failed: ' + data.error); return; }
-  await loadMembers();
+  if (await act('Rename failed', `/api/warbands/${id}`, { method: 'PUT', body: { name: name.trim() } })) await loadMembers();
 }
 
-export async function archiveWarband(id, archived) {
-  const res = await fetch(`/api/warbands/${id}/archive`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ archived }),
-  });
-  const data = await res.json();
-  if (!data.ok) { alert('Failed: ' + data.error); return; }
-  await loadMembers();
+async function archiveWarband(id, archived) {
+  if (await act('Failed', `/api/warbands/${id}/archive`, { method: 'POST', body: { archived } })) await loadMembers();
 }

@@ -3,15 +3,15 @@ import { THEMES, themeMode } from '../../shared/themes.js';
 import './style.css';
 
 import { state } from './state.js';
-import { escHtml as escapeHtml } from './utils.js';
+import { escHtml, api, fillChannelSelect, filterSelect } from './utils.js';
 
-import { renderScheduledJobs, toggleScheduledJob, saveScheduledJob, renderJobs, filterJobs, sortJobs, setJobChannel, toggleCreateJobForm } from './jobs.js';
-import { loadReactions, openReactionForm, cancelReactionForm, saveReactionRule, deleteReactionRule, updatePreview, rxPatternTypeChange, rxResponseTypeChange, rxSyncColorPicker, rxFilterSelect, rxInsert, refreshDiscordData } from './reactions.js';
-import { loadMembers, renderMembers, approveMember, renameMember, linkMember, mergeMemberPrompt, setWarband, setIngameId, addWarband, renameWarbandUI, archiveWarband } from './members.js';
-import { loadSeasons, addSeason, toggleSeason, deleteSeason, toggleServerPanel, bulkAddServers, removeServer, loadDreamBosses, addDreamBoss, updateDreamBoss, deleteDreamBoss } from './seasons.js';
+import { renderScheduledJobs, renderJobs, filterJobs, sortJobs, toggleCreateJobForm } from './jobs.js';
+import { loadReactions, openReactionForm, cancelReactionForm, saveReactionRule, updatePreview, rxPatternTypeChange, rxResponseTypeChange, rxSyncColorPicker, refreshDiscordData } from './reactions.js';
+import { loadMembers, renderMembers, addWarband } from './members.js';
+import { loadSeasons, addSeason, loadDreamBosses, addDreamBoss } from './seasons.js';
 import { loadTranslationRelay, initTranslationRelay } from './translationRelay.js';
-import { loadPermissions, populatePermCommands, permCommandChanged, populatePermCheckboxes, addPermRule, deletePermRule, removePermGroup, editPermGroup, cancelPermEdit, populateAutoDeleteCommands, autoDeleteCommandChanged, loadAutoDeleteRules, saveAutoDeleteRule } from './permissions.js';
-import { loadAccess, setOpTier, setRoleTierUI } from './access.js';
+import { loadPermissions, populatePermCommands, permCommandChanged, populatePermCheckboxes, addPermRule, cancelPermEdit, populateAutoDeleteCommands, autoDeleteCommandChanged, loadAutoDeleteRules, saveAutoDeleteRule } from './permissions.js';
+import { loadAccess } from './access.js';
 import { loadServerStructure, refreshServerStructure } from './serverStructure.js';
 
 // ── Error log (surfaces CSP violations, JS errors, unhandled rejections, fetch failures) ──
@@ -51,8 +51,8 @@ function renderErrorLog() {
   for (const e of _errorLog.slice(-20).reverse()) {
     const row = document.createElement('div');
     row.style.cssText = 'border-bottom:1px solid var(--color-base-300);padding:4px 0;margin-bottom:4px';
-    row.innerHTML = `<span style="color:var(--color-error);font-weight:600">[${escapeHtml(e.type)}]</span>
-      <span style="color:var(--color-base-content);margin-left:6px">${escapeHtml(e.message)}</span>
+    row.innerHTML = `<span style="color:var(--color-error);font-weight:600">[${escHtml(e.type)}]</span>
+      <span style="color:var(--color-base-content);margin-left:6px">${escHtml(e.message)}</span>
       <div class="muted-note" style="font-size:10px;margin-top:2px">${e.at.replace('T',' ').slice(0,19)}</div>`;
     panel.appendChild(row);
   }
@@ -229,8 +229,8 @@ async function loadPresence() {
   html += shown.map(u => {
     const inner = u.avatar
       ? `<img src="${u.avatar}" alt="">`
-      : `<span class="presence-fallback">${escapeHtml((u.name || '?').slice(0, 1).toUpperCase())}</span>`;
-    return `<span class="presence-av" title="${escapeHtml(u.name || '')}">${inner}</span>`;
+      : `<span class="presence-fallback">${escHtml((u.name || '?').slice(0, 1).toUpperCase())}</span>`;
+    return `<span class="presence-av" title="${escHtml(u.name || '')}">${inner}</span>`;
   }).join('');
   if (others.length > MAX) {
     html += `<span class="presence-av presence-more" title="${others.length - MAX} more">+${others.length - MAX}</span>`;
@@ -263,7 +263,6 @@ function applyTheme(theme) {
 
 const CATEGORY_LABELS = {
   channels:    'Channels',
-  timing:      'Job Timing',
   thresholds:  'Thresholds',
   permissions: 'Permissions',
   scan_modes:  'Scan Modes',
@@ -274,36 +273,30 @@ const JOB_CHANNEL_KEYS = new Set([
   'ANNIVERSARY_CHANNEL_ID', 'BIRTHDAY_CHANNEL_ID',
 ]);
 
-function channelOptions(selectedId) {
-  return '<option value="">— not set —</option>' + state.channelList.map(ch => {
-    const sel = ch.id === selectedId ? ' selected' : '';
-    return `<option value="${ch.id}"${sel}>${ch.name} (${ch.id})</option>`;
-  }).join('');
-}
-
 let activeTab = 'channels';
 
 // ── Boot / init ───────────────────────────────────────────────────────────────
 
+// A failed Discord or PM2 read shows in the error panel but never stops the rest of the page loading.
+const orFallback = (what, fallback) => err => {
+  reportError('API Error', `Could not load ${what}: ${err.message}`);
+  return fallback;
+};
+
 async function init() {
   const [configRes, channelsRes, rolesRes, jobsRes, sjRes, commandsRes] = await Promise.all([
-    fetch('/api/config').then(r => r.json()),
-    fetch('/api/channels').then(r => r.json()),
-    fetch('/api/roles').then(r => r.json()),
-    fetch('/api/jobs').then(r => r.json()),
-    fetch('/api/scheduled-jobs').then(r => r.json()),
-    fetch('/api/commands').then(r => r.json()),
+    api('/api/config'),
+    api('/api/channels').catch(orFallback('channels', { channels: [] })),
+    api('/api/roles').catch(orFallback('roles', { roles: [] })),
+    api('/api/jobs'),
+    api('/api/scheduled-jobs'),
+    api('/api/commands'),
   ]);
 
   state.COMMAND_SUBS = commandsRes;
   state.allConfig    = configRes;
   state.channelList  = channelsRes.channels ?? [];
   state.roleList     = rolesRes.roles ?? [];
-
-  if (channelsRes.fetched_at) {
-    document.getElementById('channelsFetchedAt').textContent =
-      'Channel list fetched: ' + channelsRes.fetched_at.slice(0, 10);
-  }
 
   renderTabs();
   renderAllSections();
@@ -324,53 +317,48 @@ async function init() {
 
 // ── Tab rendering ─────────────────────────────────────────────────────────────
 
+// Config categories come first (from bot_config), then these fixed tabs.
+const EXTRA_TABS = [
+  { id: 'settings',         label: 'Settings' },
+  { id: 'reactions',        label: 'Reactions' },
+  { id: 'scheduledjobs',    label: 'Scheduled Jobs' },
+  { id: 'jobs',             label: 'Job Runs' },
+  { id: 'members',          label: 'Members' },
+  { id: 'warbands',         label: 'Warbands' },
+  { id: 'dreambosses',      label: 'DR Bosses' },
+  { id: 'seasons',          label: 'Seasons' },
+  { id: 'translationrelay', label: 'Translation Relay' },
+  { id: 'serverstructure',  label: 'Server Structure' },
+  { id: 'access',           label: 'Access', local: true },
+];
+
+const TAB_LOADERS = {
+  access:           loadAccess,
+  serverstructure:  loadServerStructure,
+  translationrelay: loadTranslationRelay,
+};
+
 function renderTabs() {
   const categories = [...new Set(state.allConfig.map(c => c.category))];
-  const tabsEl     = document.getElementById('tabs');
-  tabsEl.innerHTML = '';
-
-  for (const cat of categories) {
+  const tabs = [...categories.map(cat => ({ id: cat, label: CATEGORY_LABELS[cat] ?? cat })), ...EXTRA_TABS];
+  const tabsEl = document.getElementById('tabs');
+  tabsEl.replaceChildren(...tabs.map(({ id, label, local }) => {
     const btn = document.createElement('button');
-    btn.className = 'tab' + (cat === activeTab ? ' active' : '');
-    btn.textContent = CATEGORY_LABELS[cat] ?? cat;
-    btn.onclick = () => switchTab(cat);
-    tabsEl.appendChild(btn);
-  }
-
-  const extras = [
-    { id: 'settings',      label: 'Settings',        local: false },
-    { id: 'reactions',     label: 'Reactions',       local: false },
-    { id: 'scheduledjobs', label: 'Scheduled Jobs',  local: false },
-    { id: 'jobs',          label: 'Job Runs',         local: false },
-    { id: 'members',       label: 'Members',          local: false },
-    { id: 'warbands',      label: 'Warbands',         local: false },
-    { id: 'dreambosses',   label: 'DR Bosses',        local: false },
-    { id: 'seasons',       label: 'Seasons',          local: false },
-    { id: 'translationrelay', label: 'Translation Relay', local: false },
-    { id: 'serverstructure', label: 'Server Structure', local: false },
-    { id: 'access',        label: 'Access',           local: true  },
-  ];
-  for (const { id, label, local } of extras) {
-    const btn = document.createElement('button');
-    btn.className = 'tab' + (local ? ' needs-local' : '') + (activeTab === id ? ' active' : '');
+    btn.className = 'tab' + (local ? ' needs-local' : '') + (id === activeTab ? ' active' : '');
+    btn.dataset.tab = id;
     btn.textContent = label;
-    btn.onclick = () => switchTab(id);
-    tabsEl.appendChild(btn);
-  }
+    btn.addEventListener('click', () => switchTab(id));
+    return btn;
+  }));
 }
 
-function switchTab(cat) {
-  activeTab = cat;
+function switchTab(tab) {
+  activeTab = tab;
   closeNav();
-  document.querySelectorAll('.tab').forEach((t, i) => {
-    const cats = [...new Set(state.allConfig.map(c => c.category)), 'settings', 'reactions', 'scheduledjobs', 'jobs', 'members', 'warbands', 'dreambosses', 'seasons', 'translationrelay', 'serverstructure', 'access'];
-    t.classList.toggle('active', cats[i] === cat);
-  });
-  if (cat === 'access') loadAccess();
-  if (cat === 'serverstructure') loadServerStructure();
-  if (cat === 'translationrelay') loadTranslationRelay();
+  document.querySelectorAll('#tabs [data-tab]').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tab));
+  TAB_LOADERS[tab]?.();
   document.querySelectorAll('.section').forEach(s => {
-    s.classList.toggle('visible', s.id === 'section-' + cat || s.id === 'section-config-' + cat);
+    s.classList.toggle('visible', s.id === 'section-' + tab || s.id === 'section-config-' + tab);
   });
 }
 
@@ -475,31 +463,14 @@ function buildRow(entry, cat) {
     filterInput.id = 'filter-' + entry.key;
     filterInput.placeholder = 'Filter channels...';
     filterInput.style.marginBottom = '4px';
-    filterInput.addEventListener('input', () => filterChannel(entry.key));
 
     const sel = document.createElement('select');
     sel.id = inputId;
     sel.dataset.key = entry.key;
-    const blankOpt = document.createElement('option');
-    blankOpt.value = '';
-    blankOpt.textContent = '— not set —';
-    sel.appendChild(blankOpt);
-    for (const ch of state.channelList) {
-      const opt = document.createElement('option');
-      opt.value = ch.id;
-      opt.textContent = ch.name + ' (' + ch.id + ')';
-      if (ch.id === entry.value) opt.selected = true;
-      sel.appendChild(opt);
-    }
+    fillChannelSelect(sel, { selected: entry.value, blank: '— not set —' });
+    filterInput.addEventListener('input', () => filterSelect(sel, filterInput.value));
     tdVal.appendChild(filterInput);
     tdVal.appendChild(sel);
-  } else if (cat === 'timing') {
-    const inp = document.createElement('input');
-    inp.type = 'time';
-    inp.id = inputId;
-    inp.value = entry.value || '';
-    inp.dataset.key = entry.key;
-    tdVal.appendChild(inp);
   } else if (cat === 'scan_modes') {
     const sel = document.createElement('select');
     sel.id = inputId;
@@ -581,23 +552,15 @@ function makeResetBtn(key) {
   return btn;
 }
 
-function filterChannel(key) {
-  const filter = document.getElementById('filter-' + key).value.toLowerCase();
-  const select = document.getElementById('input-' + key);
-  for (const opt of select.options) {
-    opt.hidden = filter && !opt.text.toLowerCase().includes(filter);
-  }
-}
-
 async function saveKey(key) {
   const input = document.getElementById('input-' + key);
   const value = input.value;
-  const res   = await fetch('/api/config/' + key, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ value }),
-  });
-  const data = await res.json();
-  if (!data.ok) { alert('Save failed: ' + data.error); return; }
+  try {
+    await api('/api/config/' + key, { method: 'PUT', body: { value } });
+  } catch (err) {
+    alert('Save failed: ' + err.message);
+    return;
+  }
   updateBadge(key, 'DB');
   flash(key);
   const tr = document.getElementById('row-' + key);
@@ -607,10 +570,14 @@ async function saveKey(key) {
 }
 
 async function resetKey(key) {
-  const res  = await fetch('/api/config/' + key, { method: 'DELETE' });
-  const data = await res.json();
-  if (!data.ok) { alert('Reset failed: ' + data.error); return; }
-  const configs = await fetch('/api/config').then(r => r.json());
+  let configs;
+  try {
+    await api('/api/config/' + key, { method: 'DELETE' });
+    configs = await api('/api/config');
+  } catch (err) {
+    alert('Reset failed: ' + err.message);
+    return;
+  }
   const entry   = configs.find(c => c.key === key);
   if (entry) {
     const input = document.getElementById('input-' + key);
@@ -646,20 +613,13 @@ async function restartBot() {
   btn.textContent = '⟳ Restarting...';
   status.textContent = '';
   try {
-    const res  = await fetch('/api/bot/restart', { method: 'POST' });
-    const data = await res.json();
-    if (data.ok) {
-      status.textContent = 'Restarted!';
-      btn.textContent = '⟳ Restart Bot';
-      setTimeout(() => { status.textContent = ''; }, 5000);
-    } else {
-      status.textContent = 'Failed — check PM2 logs';
-      btn.textContent = '⟳ Restart Bot';
-    }
+    await api('/api/bot/restart', { method: 'POST' });
+    status.textContent = 'Restarted!';
+    setTimeout(() => { status.textContent = ''; }, 5000);
   } catch {
-    status.textContent = 'Error — is PM2 running?';
-    btn.textContent = '⟳ Restart Bot';
+    status.textContent = 'Failed · check PM2 logs';
   }
+  btn.textContent = '⟳ Restart Bot';
   btn.disabled = false;
 }
 
@@ -676,7 +636,7 @@ function fmtUptime(ms) {
 
 async function loadBotStatus() {
   try {
-    const data = await fetch('/api/bot-status').then(r => r.json());
+    const data = await api('/api/bot-status');
     document.getElementById('statusDot').className = 'status-dot ' + (data.status === 'online' ? 'status-online' : data.status === 'stopped' ? 'status-stopped' : 'status-other');
     document.getElementById('statStatus').textContent = data.status ?? '--';
     document.getElementById('statCpu').textContent    = data.cpu != null ? data.cpu + '%' : '--';
@@ -714,12 +674,12 @@ async function loadBotStatus() {
   document.getElementById('rx-pattern-type')?.addEventListener('change', rxPatternTypeChange);
   document.getElementById('rx-response-type')?.addEventListener('change', rxResponseTypeChange);
   document.getElementById('rx-response-content')?.addEventListener('input', updatePreview);
-  document.getElementById('rx-resp-channel-filter')?.addEventListener('input', e => rxFilterSelect('rx-response-channel', e.target.value));
+  document.getElementById('rx-resp-channel-filter')?.addEventListener('input', e => filterSelect(document.getElementById('rx-response-channel'), e.target.value));
   document.getElementById('rx-embed-title')?.addEventListener('input', updatePreview);
   document.getElementById('rx-embed-color-picker')?.addEventListener('input', e => { document.getElementById('rx-embed-color').value = e.target.value; updatePreview(); });
   document.getElementById('rx-embed-color')?.addEventListener('input', () => { rxSyncColorPicker(); updatePreview(); });
   document.getElementById('rx-embed-description')?.addEventListener('input', updatePreview);
-  document.getElementById('rx-ch-filter')?.addEventListener('input', e => rxFilterSelect('rx-channel-filter-select', e.target.value));
+  document.getElementById('rx-ch-filter')?.addEventListener('input', e => filterSelect(document.getElementById('rx-channel-filter-select'), e.target.value));
 
   document.getElementById('cjOpenBtn')?.addEventListener('click', toggleCreateJobForm);
   document.getElementById('sort-th-name')?.addEventListener('click', () => sortJobs('name'));

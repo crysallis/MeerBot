@@ -1,4 +1,4 @@
-import { escHtml } from './utils.js';
+import { escHtml, api, act } from './utils.js';
 
 let seasonsData    = [];
 let expandedSeason = null;
@@ -6,14 +6,14 @@ let dreamSeasonList = [];
 
 export async function loadSeasons() {
   try {
-    seasonsData = await fetch('/api/seasons').then(r => r.json());
+    seasonsData = await api('/api/seasons');
   } catch {
     seasonsData = [];
   }
   renderSeasons();
 }
 
-export function renderSeasons() {
+function renderSeasons() {
   const tbody = document.getElementById('seasonsBody');
   if (!tbody) return;
   if (!seasonsData.length) {
@@ -64,7 +64,7 @@ export function renderSeasons() {
 }
 
 async function loadServersContent(seasonId) {
-  const nums = await fetch(`/api/seasons/${seasonId}/servers`).then(r => r.json());
+  const nums = await api(`/api/seasons/${seasonId}/servers`);
   const container = document.getElementById(`servers-content-${seasonId}`);
   if (!container) return;
 
@@ -119,7 +119,7 @@ function parseServerNums(str) {
   return [...nums].sort((a, b) => a - b);
 }
 
-export function toggleServerPanel(seasonId) {
+function toggleServerPanel(seasonId) {
   expandedSeason = expandedSeason === seasonId ? null : seasonId;
   renderSeasons();
 }
@@ -128,61 +128,44 @@ export async function addSeason() {
   const input = document.getElementById('newSeasonName');
   const name  = input.value.trim();
   if (!name) return;
-  const res = await fetch('/api/seasons', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name }),
-  }).then(r => r.json());
-  if (res.error) { alert(res.error); return; }
+  if (!await act('Failed', '/api/seasons', { method: 'POST', body: { name } })) return;
   input.value = '';
   await loadSeasons();
 }
 
-export async function toggleSeason(id, newActive) {
-  const res = await fetch(`/api/seasons/${id}`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ active: newActive }),
-  }).then(r => r.json());
-  if (res.error) { alert(res.error); return; }
+async function toggleSeason(id, newActive) {
+  if (!await act('Failed', `/api/seasons/${id}`, { method: 'PUT', body: { active: newActive } })) return;
   await loadSeasons();
 }
 
-export async function deleteSeason(id, name, serverCount) {
+async function deleteSeason(id, name, serverCount) {
   const msg = serverCount > 0
     ? `Delete season "${name}" and its ${serverCount} server${serverCount !== 1 ? 's' : ''}?`
     : `Delete season "${name}"?`;
   if (!confirm(msg)) return;
-  const res = await fetch(`/api/seasons/${id}`, { method: 'DELETE' }).then(r => r.json());
-  if (res.error) { alert(res.error); return; }
+  if (!await act('Failed', `/api/seasons/${id}`, { method: 'DELETE' })) return;
   if (expandedSeason === id) expandedSeason = null;
   await loadSeasons();
 }
 
-export async function bulkAddServers(seasonId) {
+async function bulkAddServers(seasonId) {
   const input = document.getElementById(`addServers-${seasonId}`);
   const nums  = parseServerNums(input.value);
   if (!nums.length) { alert('Enter valid server numbers (e.g. 1, 3, 5-10)'); return; }
-  const res = await fetch(`/api/seasons/${seasonId}/servers`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ numbers: nums }),
-  }).then(r => r.json());
-  if (res.error) { alert(res.error); return; }
+  if (!await act('Failed', `/api/seasons/${seasonId}/servers`, { method: 'POST', body: { numbers: nums } })) return;
   input.value = '';
   await loadSeasons();
 }
 
-export async function removeServer(seasonId, serverNum) {
-  const res = await fetch(`/api/seasons/${seasonId}/servers`, {
-    method: 'DELETE', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ numbers: [serverNum] }),
-  }).then(r => r.json());
-  if (res.error) { alert(res.error); return; }
+async function removeServer(seasonId, serverNum) {
+  if (!await act('Failed', `/api/seasons/${seasonId}/servers`, { method: 'DELETE', body: { numbers: [serverNum] } })) return;
   await loadSeasons();
 }
 
 export async function loadDreamBosses() {
   const [bosses, seasons] = await Promise.all([
-    fetch('/api/dream-realm-bosses').then(r => r.json()),
-    fetch('/api/seasons').then(r => r.json()),
+    api('/api/dream-realm-bosses'),
+    api('/api/seasons'),
   ]);
   dreamSeasonList = Array.isArray(seasons) ? seasons : [];
   const sel = document.getElementById('newBossSeason');
@@ -246,27 +229,18 @@ export async function addDreamBoss() {
   if (!name) { alert('Boss name required'); return; }
   const order  = document.getElementById('newBossOrder').value;
   const season = document.getElementById('newBossSeason').value;
-  const res = await fetch('/api/dream-realm-bosses', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, sort_order: order ? parseInt(order) : null, season: season ? parseInt(season) : null }),
-  }).then(r => r.json());
-  if (res.error) { alert(res.error); return; }
+  if (!await act('Failed', '/api/dream-realm-bosses', { method: 'POST', body: { name, sort_order: order ? parseInt(order) : null, season: season ? parseInt(season) : null } })) return;
   document.getElementById('newBossName').value  = '';
   document.getElementById('newBossOrder').value = '';
   await loadDreamBosses();
 }
 
-export async function updateDreamBoss(id, fields) {
-  const res = await fetch(`/api/dream-realm-bosses/${id}`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(fields),
-  }).then(r => r.json());
-  if (res.error) alert(res.error);
+async function updateDreamBoss(id, fields) {
+  await act('Failed', `/api/dream-realm-bosses/${id}`, { method: 'PUT', body: fields });
 }
 
-export async function deleteDreamBoss(id, name) {
+async function deleteDreamBoss(id, name) {
   if (!confirm(`Delete boss "${name}"?`)) return;
-  const res = await fetch(`/api/dream-realm-bosses/${id}`, { method: 'DELETE' }).then(r => r.json());
-  if (res.error) { alert(res.error); return; }
+  if (!await act('Failed', `/api/dream-realm-bosses/${id}`, { method: 'DELETE' })) return;
   await loadDreamBosses();
 }

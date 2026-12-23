@@ -29,6 +29,11 @@ function replacePermGroup(h, { deleteIds = [], command = null, subcommand = null
     })();
 }
 
-class PermRuleError extends Error {}
+class PermRuleError extends Error {
+    constructor(message) {
+        super(message);
+        this.status = 400;
+    }
+}
 
 module.exports = { replacePermGroup, PermRuleError };

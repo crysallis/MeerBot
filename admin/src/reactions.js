@@ -1,5 +1,5 @@
 import { state } from './state.js';
-import { escHtml } from './utils.js';
+import { escHtml, api, act, fillChannelSelect } from './utils.js';
 
 let allReactions = [];
 let editingRxId  = null;
@@ -7,8 +7,8 @@ let autoDeleteByRuleId = new Map();
 
 export async function loadReactions() {
   const [reactions, autoDeleteRules] = await Promise.all([
-    fetch('/api/message-reactions').then(r => r.json()),
-    fetch('/api/auto-delete?scope=reaction_rule').then(r => r.json()),
+    api('/api/message-reactions'),
+    api('/api/auto-delete?scope=reaction_rule'),
   ]);
   allReactions = reactions;
   autoDeleteByRuleId = new Map(autoDeleteRules.map(r => [r.reaction_rule_id, r]));
@@ -16,14 +16,11 @@ export async function loadReactions() {
 }
 
 async function toggleReactionAutoDelete(ruleId, enabled) {
-  await fetch('/api/auto-delete', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ scope: 'reaction_rule', reaction_rule_id: ruleId, enabled }),
-  });
+  await act('Auto-delete save failed', '/api/auto-delete', { method: 'POST', body: { scope: 'reaction_rule', reaction_rule_id: ruleId, enabled } });
   await loadReactions();
 }
 
-export function renderReactionsTable() {
+function renderReactionsTable() {
   const tbody = document.getElementById('rxTableBody');
   if (!tbody) return;
   if (!allReactions.length) {
@@ -84,7 +81,7 @@ export function renderReactionsTable() {
   }
 }
 
-export function renderDiscordMarkdown(text) {
+function renderDiscordMarkdown(text) {
   if (!text) return '<span class="muted-note" style="font-style:italic">Start typing to preview...</span>';
   let s = escHtml(text);
   s = s
@@ -137,7 +134,7 @@ export function updatePreview() {
   el.innerHTML = html || '<span class="muted-note" style="font-style:italic">Start typing to preview...</span>';
 }
 
-export function buildCheatSheet() {
+function buildCheatSheet() {
   const fmtEl = document.getElementById('rx-fmt-chips');
   if (fmtEl) {
     const snippets = [
@@ -202,7 +199,7 @@ export function buildCheatSheet() {
   }
 }
 
-export function rxInsert(text) {
+function rxInsert(text) {
   const target = document._rxLastFocus;
   if (!target) return;
   const start = target.selectionStart ?? target.value.length;
@@ -213,23 +210,17 @@ export function rxInsert(text) {
   updatePreview();
 }
 
+// Re-reads the live channel and role lists from Discord for the cheat sheet and pickers.
 export async function refreshDiscordData() {
   const statusEl = document.getElementById('rx-refresh-status');
   statusEl.textContent = 'Refreshing...';
   statusEl.style.color = 'var(--color-base-content)';
   try {
-    const res  = await fetch('/api/refresh-discord-data', { method: 'POST' });
-    const data = await res.json();
-    if (!data.ok) throw new Error(data.error);
-
-    const [chRes, roRes] = await Promise.all([
-      fetch('/api/channels').then(r => r.json()),
-      fetch('/api/roles').then(r => r.json()),
-    ]);
+    const [chRes, roRes] = await Promise.all([api('/api/channels'), api('/api/roles')]);
     state.channelList = chRes.channels ?? [];
     state.roleList    = roRes.roles    ?? [];
     buildCheatSheet();
-    populateRxChannelSelect('rx-channel-filter-select');
+    fillChannelSelect(document.getElementById('rx-channel-filter-select'), { selected: selectedFilterChannels(), label: hashLabel });
     statusEl.textContent = 'Refreshed!';
     statusEl.style.color = 'var(--color-success)';
     setTimeout(() => { statusEl.textContent = ''; }, 3000);
@@ -239,41 +230,8 @@ export async function refreshDiscordData() {
   }
 }
 
-export function populateRxChannelSelect(selectId, selectedIds = []) {
-  const sel = document.getElementById(selectId);
-  if (!sel) return;
-  sel.innerHTML = '';
-  for (const ch of state.channelList) {
-    const opt = document.createElement('option');
-    opt.value = ch.id;
-    opt.textContent = `#${ch.name} (${ch.id})`;
-    if (selectedIds.includes(ch.id)) opt.selected = true;
-    sel.appendChild(opt);
-  }
-}
-
-export function populateRxResponseChannelSelect(selectedId = '') {
-  const sel = document.getElementById('rx-response-channel');
-  if (!sel) return;
-  while (sel.options.length > 1) sel.remove(1);
-  for (const ch of state.channelList) {
-    const opt = document.createElement('option');
-    opt.value = ch.id;
-    opt.textContent = `#${ch.name} (${ch.id})`;
-    if (ch.id === selectedId) opt.selected = true;
-    sel.appendChild(opt);
-  }
-}
-
-export function rxFilterSelect(selectId, filter) {
-  const sel = document.getElementById(selectId);
-  if (!sel) return;
-  const lc = filter.toLowerCase();
-  for (const opt of sel.options) {
-    if (!opt.value) continue;
-    opt.hidden = lc && !opt.text.toLowerCase().includes(lc);
-  }
-}
+const hashLabel = ch => `#${ch.name} (${ch.id})`;
+const selectedFilterChannels = () => [...document.getElementById('rx-channel-filter-select').selectedOptions].map(o => o.value);
 
 export function rxSyncColorPicker() {
   const val = document.getElementById('rx-embed-color').value.trim();
@@ -301,8 +259,12 @@ export function openReactionForm(id) {
   const form = document.getElementById('rxForm');
   const title = document.getElementById('rxFormTitle');
 
-  populateRxChannelSelect('rx-channel-filter-select');
-  populateRxResponseChannelSelect();
+  const filterSel = document.getElementById('rx-channel-filter-select');
+  const responseSel = document.getElementById('rx-response-channel');
+  const rule = id === null ? null : allReactions.find(r => r.id === id);
+  if (id !== null && !rule) return;
+  fillChannelSelect(filterSel, { selected: rule?.channel_filter ? JSON.parse(rule.channel_filter) : [], label: hashLabel });
+  fillChannelSelect(responseSel, { selected: rule?.response_channel, keepFirst: true, label: hashLabel });
 
   if (id === null) {
     title.textContent = 'Add Reaction Rule';
@@ -324,10 +286,7 @@ export function openReactionForm(id) {
     document.getElementById('rx-embed-footer-text').value = '';
     document.getElementById('rx-embed-footer-icon-url').value = '';
     document.getElementById('rx-error').textContent = '';
-    for (const opt of document.getElementById('rx-channel-filter-select').options) opt.selected = false;
   } else {
-    const rule = allReactions.find(r => r.id === id);
-    if (!rule) return;
     title.textContent = `Edit Rule · ${rule.name}`;
     document.getElementById('rx-name').value = rule.name;
     document.getElementById('rx-pattern-type').value = rule.pattern_type;
@@ -350,11 +309,6 @@ export function openReactionForm(id) {
     document.getElementById('rx-embed-footer-text').value = rule.embed_footer_text || '';
     document.getElementById('rx-embed-footer-icon-url').value = rule.embed_footer_icon_url || '';
 
-    const selectedChannels = rule.channel_filter ? JSON.parse(rule.channel_filter) : [];
-    for (const opt of document.getElementById('rx-channel-filter-select').options) {
-      opt.selected = selectedChannels.includes(opt.value);
-    }
-    populateRxResponseChannelSelect(rule.response_channel || '');
   }
 
   rxPatternTypeChange();
@@ -402,7 +356,7 @@ export async function saveReactionRule() {
     return;
   }
 
-  const selectedChannels = [...document.getElementById('rx-channel-filter-select').selectedOptions].map(o => o.value);
+  const selectedChannels = selectedFilterChannels();
   const channel_filter   = selectedChannels.length ? JSON.stringify(selectedChannels) : null;
   const response_channel = document.getElementById('rx-response-channel')?.value || null;
 
@@ -427,19 +381,19 @@ export async function saveReactionRule() {
   const url    = editingRxId === null ? '/api/message-reactions' : `/api/message-reactions/${editingRxId}`;
   const method = editingRxId === null ? 'POST' : 'PUT';
 
-  const res  = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const data = await res.json();
-  if (!data.ok) { errEl.textContent = data.error || 'Save failed.'; return; }
+  try {
+    await api(url, { method, body });
+  } catch (err) {
+    errEl.textContent = err.message || 'Save failed.';
+    return;
+  }
 
   await loadReactions();
   cancelReactionForm();
 }
 
-export async function deleteReactionRule(id) {
+async function deleteReactionRule(id) {
   const rule = allReactions.find(r => r.id === id);
   if (!confirm(`Delete rule "${rule?.name ?? id}"?`)) return;
-  const res  = await fetch(`/api/message-reactions/${id}`, { method: 'DELETE' });
-  const data = await res.json();
-  if (!data.ok) { alert('Delete failed: ' + data.error); return; }
-  await loadReactions();
+  if (await act('Delete failed', `/api/message-reactions/${id}`, { method: 'DELETE' })) await loadReactions();
 }

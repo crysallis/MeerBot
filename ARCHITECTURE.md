@@ -607,6 +607,8 @@ All `/api/*` routes are gated by `auth.authorize`, which fails closed. Three tie
 
 Remote users authenticate with **Discord OAuth2** (`identify` scope); their tier comes from their guild roles via `panel_roles`. Sessions live in the `sessions` table (`better-sqlite3-session-store`), cookies are `HttpOnly`/`Secure`/`SameSite=Lax`, mutations require a CSRF synchronizer token, and `helmet` + rate limiting are applied. Which tier each action needs is data-driven: the `OPERATIONS` registry holds a default tier per action (grouped by tab), overridable at runtime via `panel_op_access` (edited in the Access tab). Logins and every successful mutation are written to `panel_audit`.
 
+Errors: every route throws and one final `errorHandler` (`admin/errors.js`) answers in JSON. A 4xx status on the error is kept (`badRequest`, `notFound`, `PermRuleError`), a UNIQUE violation is a 400 (with the route's own sentence when it wraps the write in `unique(message, fn)`), malformed JSON is a 400, an unknown `/api` path is a JSON 404, and anything else is a 500 carrying the message, never a stack trace (the stack goes to the server log). Express 4 does not catch async rejections, so async routes are wrapped in `wrap()`. Request checks for text jobs and reaction rules live in `admin/validate.js` (a create checks the whole body, an update checks only what it sends, a reaction update checks the stored row merged with the body). `admin/server.test.js` drives the real app over HTTP against the test DB copy.
+
 REST API:
 
 | Method | Path | Purpose |
@@ -616,9 +618,9 @@ REST API:
 | `DELETE` | `/api/config/:key` | Remove DB override, revert to ENV or DEFAULT |
 | `GET` | `/api/channels` | Live channel list fetched from Discord API via the bot client |
 | `GET` | `/api/roles` | Live role list fetched from Discord API via the bot client |
-| `GET` | `/api/command-permissions` | All `command_permissions` rows grouped by command/subcommand |
-| `POST` | `/api/command-permissions` | Add a role or channel constraint for a command/subcommand |
-| `DELETE` | `/api/command-permissions/:id` | Remove a constraint row |
+| `GET` | `/api/permissions` | All `command_permissions` rows |
+| `PUT` | `/api/permissions/group` | Replace a command/subcommand's rules in one transaction (`replacePermGroup`) |
+| `DELETE` | `/api/permissions/:id` | Remove a constraint row |
 | `GET` | `/api/bot-status` | PM2 status for the `meerbot` process (status, CPU, memory, uptime) |
 | `POST` | `/api/bot/restart` | Runs `pm2 restart meerbot --update-env` |
 | `GET` | `/api/scheduled-jobs` | All jobs (system `script_job` + panel-authored `text_job`) with display name, `fire_at`, `recurrence`, enabled state |

@@ -1,5 +1,5 @@
 import { state } from './state.js';
-import { utcToLocal, escHtml } from './utils.js';
+import { utcToLocal, escHtml, api, act, fillChannelSelect } from './utils.js';
 import { createChipPicker } from './chipPicker.js';
 
 let allJobRows = [];
@@ -65,11 +65,16 @@ function attachUtcPreview(fireInput) {
   return hint;
 }
 
-function channelOptions(selectedId) {
-  return '<option value="">— not set —</option>' + state.channelList.map(ch => {
-    const sel = ch.id === selectedId ? ' selected' : '';
-    return `<option value="${ch.id}"${sel}>${ch.name} (${ch.id})</option>`;
-  }).join('');
+function channelSelect(selectedId, id) {
+  const sel = document.createElement('select');
+  if (id) sel.id = id;
+  sel.className = 'channel-select';
+  fillChannelSelect(sel, { selected: selectedId, blank: '— not set —' });
+  return sel;
+}
+
+async function reloadScheduledJobs() {
+  renderScheduledJobs(await api('/api/scheduled-jobs'));
 }
 
 const DOW = [['1','Mon'],['2','Tue'],['3','Wed'],['4','Thu'],['5','Fri'],['6','Sat'],['7','Sun']];
@@ -207,12 +212,8 @@ function readMentionsPicker(id) {
   });
 }
 
-export async function setJobChannel(key, value) {
-  const res = await fetch('/api/config/' + key, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ value }),
-  });
-  if (!res.ok) { alert('Save failed: ' + ((await res.json().catch(() => ({}))).error || res.status)); return; }
+async function setJobChannel(key, value) {
+  if (!await act('Save failed', '/api/config/' + key, { method: 'PUT', body: { value } })) return;
   const e = state.allConfig.find(c => c.key === key);
   if (e) { e.value = value; e.source = value ? 'DB' : 'DEFAULT'; }
 }
@@ -326,9 +327,7 @@ export function renderScheduledJobs(jobs) {
       const chField = document.createElement('div');
       chField.className = 'sj-field';
       chField.innerHTML = '<label>Posts to</label>';
-      const chSel = document.createElement('select');
-      chSel.className = 'channel-select';
-      chSel.innerHTML = channelOptions(state.allConfig.find(c => c.key === chKey)?.value);
+      const chSel = channelSelect(state.allConfig.find(c => c.key === chKey)?.value);
       chSel.addEventListener('change', () => setJobChannel(chKey, chSel.value));
       chField.appendChild(chSel);
       fields.appendChild(chField);
@@ -338,10 +337,7 @@ export function renderScheduledJobs(jobs) {
       const chField = document.createElement('div');
       chField.className = 'sj-field';
       chField.innerHTML = '<label>Posts to</label>';
-      const chSel = document.createElement('select');
-      chSel.id = `tj-channel-${job.id}`;
-      chSel.className = 'channel-select';
-      chSel.innerHTML = channelOptions(job.channel_id);
+      const chSel = channelSelect(job.channel_id, `tj-channel-${job.id}`);
       chField.appendChild(chSel);
       fields.appendChild(chField);
 
@@ -425,19 +421,21 @@ export function renderScheduledJobs(jobs) {
   }
 }
 
-export async function toggleScheduledJob(id, newEnabled) {
-  const res  = await fetch(`/api/scheduled-jobs/${id}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ enabled: newEnabled }),
-  });
-  const data = await res.json();
-  if (!data.ok) { alert('Toggle failed: ' + data.error); return; }
-  const sjRes = await fetch('/api/scheduled-jobs').then(r => r.json());
-  renderScheduledJobs(sjRes);
+async function toggleScheduledJob(id, newEnabled) {
+  if (await act('Toggle failed', `/api/scheduled-jobs/${id}`, { method: 'PUT', body: { enabled: newEnabled } })) await reloadScheduledJobs();
 }
 
-export async function saveScheduledJob(id) {
+async function saveTo(url, method, body, errorInput) {
+  try {
+    await api(url, { method, body });
+    return true;
+  } catch (err) {
+    setFieldError(errorInput, err.message);
+    return false;
+  }
+}
+
+async function saveScheduledJob(id) {
   const fireInput = document.getElementById(`sj-fire-${id}`);
   const fireLocal = fireInput.value;
   const count     = document.getElementById(`sj-count-${id}`).value;
@@ -451,13 +449,8 @@ export async function saveScheduledJob(id) {
   const fireAt   = new Date(fireLocal).toISOString();
   const recurrence = `${unit}:${count}`;
 
-  const res = await fetch(`/api/scheduled-jobs/${id}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fire_at: fireAt, recurrence, day_of_month: dayOfMonth, last_day_offset: lastDayOffset }),
-  });
-  const data = await res.json();
-  if (!data.ok) { setFieldError(fireInput, data.error); return false; }
+  const body = { fire_at: fireAt, recurrence, day_of_month: dayOfMonth, last_day_offset: lastDayOffset };
+  if (!await saveTo(`/api/scheduled-jobs/${id}`, 'PUT', body, fireInput)) return false;
 
   const card = document.getElementById(`sj-fire-${id}`).closest('.sj-card');
   const utcLine = card.querySelector('.sj-utc-note');
@@ -470,7 +463,7 @@ export async function saveScheduledJob(id) {
   return true;
 }
 
-export async function saveTextJobFull(id) {
+async function saveTextJobFull(id) {
   const channelInput = document.getElementById(`tj-channel-${id}`);
   const bodyInput    = document.getElementById(`tj-body-${id}`);
   clearFieldErrors([channelInput, bodyInput]);
@@ -491,24 +484,15 @@ export async function saveTextJobFull(id) {
     mentions:   readMentionsPicker(`tj-mentions-${id}`),
   };
 
-  const res = await fetch(`/api/text-jobs/${id}`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  const data = await res.json();
-  if (!data.ok) { setFieldError(bodyInput, data.error); return; }
+  if (!await saveTo(`/api/text-jobs/${id}`, 'PUT', payload, bodyInput)) return;
 
   const flashEl = document.getElementById(`sj-flash-${id}`);
   if (flashEl) { flashEl.classList.add('show'); setTimeout(() => flashEl.classList.remove('show'), 2000); }
 }
 
-export async function deleteTextJob(id) {
+async function deleteTextJob(id) {
   if (!confirm('Delete this job? This cannot be undone.')) return;
-  const res = await fetch(`/api/text-jobs/${id}`, { method: 'DELETE' });
-  const data = await res.json();
-  if (!data.ok) { alert('Delete failed: ' + data.error); return; }
-  const sjRes = await fetch('/api/scheduled-jobs').then(r => r.json());
-  renderScheduledJobs(sjRes);
+  if (await act('Delete failed', `/api/text-jobs/${id}`, { method: 'DELETE' })) await reloadScheduledJobs();
 }
 
 export function toggleCreateJobForm() {
@@ -518,7 +502,7 @@ export function toggleCreateJobForm() {
   if (isHidden) renderCreateJobForm();
 }
 
-export function renderCreateJobForm() {
+function renderCreateJobForm() {
   const form = document.getElementById('cjForm');
   form.innerHTML = '';
 
@@ -533,11 +517,7 @@ export function renderCreateJobForm() {
   const chField = document.createElement('div');
   chField.className = 'sj-field';
   chField.innerHTML = '<label>Posts to</label>';
-  const chSel = document.createElement('select');
-  chSel.id = 'cj-channel';
-  chSel.className = 'channel-select';
-  chSel.innerHTML = channelOptions('');
-  chField.appendChild(chSel);
+  chField.appendChild(channelSelect('', 'cj-channel'));
 
   const fireField = document.createElement('div');
   fireField.className = 'sj-field';
@@ -628,7 +608,7 @@ export function renderCreateJobForm() {
   form.appendChild(fields);
 }
 
-export async function submitNewTextJob() {
+async function submitNewTextJob() {
   const nameInput    = document.getElementById('cj-name');
   const channelInput = document.getElementById('cj-channel');
   const fireInput    = document.getElementById('cj-fire');
@@ -657,16 +637,10 @@ export async function submitNewTextJob() {
     mentions:   readMentionsPicker('cj-mentions'),
   };
 
-  const res = await fetch('/api/text-jobs', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  const data = await res.json();
-  if (!data.ok) { setFieldError(bodyInput, data.error); return; }
+  if (!await saveTo('/api/text-jobs', 'POST', payload, bodyInput)) return;
 
   document.getElementById('cjForm').style.display = 'none';
-  const sjRes = await fetch('/api/scheduled-jobs').then(r => r.json());
-  renderScheduledJobs(sjRes);
+  await reloadScheduledJobs();
 }
 
 export function renderJobs(rows) {
@@ -690,7 +664,7 @@ export function sortJobs(col) {
   applyJobView();
 }
 
-export function updateSortArrows() {
+function updateSortArrows() {
   for (const col of ['name', 'sent_at', 'late']) {
     const el = document.getElementById('sort-' + col);
     if (!el) continue;
@@ -704,7 +678,7 @@ export function updateSortArrows() {
   }
 }
 
-export function applyJobView() {
+function applyJobView() {
   const tbody = document.getElementById('jobsBody');
   if (!allJobRows.length) {
     tbody.innerHTML = '<tr><td colspan="3" class="muted-note">No runs recorded yet.</td></tr>';

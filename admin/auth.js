@@ -15,6 +15,14 @@
 const crypto = require('crypto');
 const session = require('express-session');
 const SqliteStore = require('better-sqlite3-session-store')(session);
+
+// The library's cleanup timer is never unref'd, which kept test processes alive (and its
+// `clear: false` is ignored). The listening server keeps the real process up regardless.
+class UnrefSqliteStore extends SqliteStore {
+    startInterval() {
+        setInterval(() => this.clearExpiredSessions(), this.expired.intervalMs).unref();
+    }
+}
 const db = require('../utils/db');
 const botConfig = require('../utils/botConfig');
 
@@ -54,7 +62,6 @@ function cfgCategory(req) {
 
 const OPERATIONS = [
     { key: 'bot.restart',     group: 'Bot',            label: 'Restart bot',              defaultTier: 'local',  match: r => r.method === 'POST' && r.path === '/api/bot/restart' },
-    { key: 'discord.refresh', group: 'Bot',            label: 'Refresh Discord data',     defaultTier: 'local',  match: r => r.method === 'POST' && r.path === '/api/refresh-discord-data' },
     { key: 'server_structure.refresh', group: 'Server Structure', label: 'Refresh server structure', defaultTier: 'local', match: r => r.method === 'POST' && r.path === '/api/server-structure/refresh' },
     { key: 'config.scan_auth',group: 'Permissions',    label: 'Edit scan-authorized user',defaultTier: 'local',  match: r => cfgKey(r) === 'SCAN_AUTHORIZED_USER' },
     { key: 'config.permissions',group:'Permissions',   label: 'Edit check-in test mode',  defaultTier: 'manage', match: r => cfgCategory(r) === 'permissions' },
@@ -142,7 +149,7 @@ function sessionMiddleware() {
     const secret = process.env.SESSION_SECRET;
     if (!secret) console.warn('[auth] SESSION_SECRET not set · using a random secret (sessions drop on restart)');
     return session({
-        store: new SqliteStore({ client: db, expired: { clear: true, intervalMs: 15 * 60 * 1000 } }),
+        store: new UnrefSqliteStore({ client: db, expired: { clear: true, intervalMs: 15 * 60 * 1000 } }),
         secret: secret || crypto.randomBytes(32).toString('hex'),
         resave: false,
         saveUninitialized: false,

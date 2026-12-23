@@ -9,7 +9,7 @@ makes an outbound connection to Cloudflare and proxies traffic back to loopback.
 
 | Tier | Who | What they can do |
 |---|---|---|
-| **local** | A browser open directly on the bot PC (`http://127.0.0.1:3001`) | Everything, including reserved ops: bot restart, config edits, scheduled-job edits, scan-mode toggles, refresh-discord-data, command-permission edits |
+| **local** | A browser open directly on the bot PC (`http://127.0.0.1:3001`) | Everything, including reserved ops: bot restart, config edits, scheduled-job edits, scan-mode toggles, server-structure refresh, command-permission edits |
 | **manage** | Riff + Raff (remote, Discord login) | All day-to-day edits; the reserved ops above are blocked |
 | **read** | RiffRaffian role (remote) | View only |
 | (rejected) | Anyone else | Bounced at login |
