@@ -133,24 +133,9 @@ export async function addPermRule() {
   if (!roleIds.length && !channelIds.length) {
     errEl.textContent = 'Select at least one role or channel'; return;
   }
-  if (editingPermRuleIds.length) {
-    for (const id of editingPermRuleIds) {
-      await fetch('/api/permissions/' + id, { method: 'DELETE' });
-    }
-    editingPermRuleIds = [];
-  }
-  const toPost = [
-    ...roleIds.map(id => ({ command, subcommand, type: 'role', value_id: id })),
-    ...channelIds.map(id => ({ command, subcommand, type: 'channel', value_id: id })),
-  ];
-  for (const body of toPost) {
-    const res  = await fetch('/api/permissions', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    const data = await res.json();
-    if (!data.ok) { errEl.textContent = data.error; return; }
-  }
+  const data = await putPermGroup({ deleteIds: editingPermRuleIds, command, subcommand, roleIds, channelIds });
+  if (!data.ok) { errEl.textContent = data.error; return; }
+  editingPermRuleIds = [];
   document.getElementById('perm-command').value = '';
   permCommandChanged();
   populatePermCheckboxes();
@@ -166,10 +151,21 @@ export async function deletePermRule(id) {
 
 export async function removePermGroup(dbIds) {
   if (!confirm('Remove all rules for this command/subcommand?')) return;
-  for (const id of dbIds) {
-    await fetch('/api/permissions/' + id, { method: 'DELETE' });
-  }
+  const data = await putPermGroup({ deleteIds: dbIds });
+  if (!data.ok) alert(data.error || 'Failed to remove rules');
   await loadPermissions();
+}
+
+async function putPermGroup(body) {
+  try {
+    const res = await fetch('/api/permissions/group', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    return await res.json();
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
 }
 
 export async function editPermGroup(command, subcommand, roleValueIds, channelValueIds, dbIds) {

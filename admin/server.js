@@ -11,6 +11,7 @@ const botConfig = require('../utils/botConfig');
 const db = require('../utils/db');
 const { MONTHLY_LAST_DAY } = require('../utils/jobScheduler');
 const auth = require('./auth');
+const { replacePermGroup, PermRuleError } = require('./permissionRules');
 
 const VALID_PATTERN_TYPES  = ['contains', 'exact', 'regex', 'mention'];
 const VALID_RESPONSE_TYPES = ['reply', 'message', 'emoji', 'dm'];
@@ -199,6 +200,23 @@ app.post('/api/permissions', (req, res) => {
         res.json({ ok: true, id: r.lastInsertRowid });
     } catch (err) {
         if (err.message.includes('UNIQUE')) return res.status(400).json({ error: 'That rule already exists' });
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// PUT /api/permissions/group — delete deleteIds and add the given rules in one transaction
+app.put('/api/permissions/group', (req, res) => {
+    const { deleteIds, command, subcommand, roleIds, channelIds } = req.body;
+    try {
+        const { added } = replacePermGroup(db, {
+            deleteIds: Array.isArray(deleteIds) ? deleteIds : [],
+            command, subcommand,
+            roleIds: Array.isArray(roleIds) ? roleIds : [],
+            channelIds: Array.isArray(channelIds) ? channelIds : [],
+        });
+        res.json({ ok: true, added });
+    } catch (err) {
+        if (err instanceof PermRuleError) return res.status(400).json({ error: err.message });
         res.status(500).json({ error: err.message });
     }
 });
@@ -442,6 +460,9 @@ app.put('/api/scheduled-jobs/:id', (req, res) => {
             values.push(id);
             db.prepare(`UPDATE scheduled_jobs SET ${fields.join(', ')} WHERE id = ?`).run(...values);
         }
+        if (recurrence && recurrence.split(':')[0] === 'monthly') {
+            db.prepare('UPDATE text_jobs SET days_of_week = NULL WHERE job_id = ?').run(id);
+        }
 
         res.json({ ok: true });
     } catch (err) {
@@ -459,17 +480,23 @@ function validateTextJobBody(body) {
     const recurErr = validateRecurrence(recurrence, day_of_month, last_day_offset);
     if (recurErr) return recurErr;
 
-    if (body.days_of_week) {
-        if (String(body.days_of_week) === '0') return 'select at least one day, or leave blank for every day';
-        const days = String(body.days_of_week).split(',').map(s => parseInt(s.trim(), 10));
-        if (days.some(d => isNaN(d) || d < 1 || d > 7)) return 'days_of_week must be comma-separated 1-7';
-    }
-    if (body.mentions) {
-        if (!Array.isArray(body.mentions)) return 'mentions must be an array';
-        for (const m of body.mentions) {
-            if (!['everyone', 'here', 'role'].includes(m.type)) return 'mentions[].type must be everyone, here, or role';
-            if (m.type === 'role' && !m.id) return 'mentions[].id is required for role mentions';
-        }
+    return validateDaysOfWeek(body.days_of_week) || validateMentions(body.mentions);
+}
+
+function validateDaysOfWeek(daysOfWeek) {
+    if (!daysOfWeek) return null;
+    if (String(daysOfWeek) === '0') return 'select at least one day, or leave blank for every day';
+    const days = String(daysOfWeek).split(',').map(s => parseInt(s.trim(), 10));
+    if (days.some(d => isNaN(d) || d < 1 || d > 7)) return 'days_of_week must be comma-separated 1-7';
+    return null;
+}
+
+function validateMentions(mentions) {
+    if (!mentions) return null;
+    if (!Array.isArray(mentions)) return 'mentions must be an array';
+    for (const m of mentions) {
+        if (!['everyone', 'here', 'role'].includes(m?.type)) return 'mentions[].type must be everyone, here, or role';
+        if (m.type === 'role' && !m.id) return 'mentions[].id is required for role mentions';
     }
     return null;
 }
@@ -510,26 +537,21 @@ app.post('/api/text-jobs', (req, res) => {
 // PUT /api/text-jobs/:id — update a text job's content/channel/mentions/day-filter
 app.put('/api/text-jobs/:id', (req, res) => {
     const id = parseInt(req.params.id, 10);
-    const exists = db.prepare('SELECT 1 FROM scheduled_jobs WHERE id = ? AND type = ?').get(id, 'text_job');
-    if (!exists) return res.status(404).json({ error: 'Text job not found' });
+    const job = db.prepare('SELECT recurrence FROM scheduled_jobs WHERE id = ? AND type = ?').get(id, 'text_job');
+    if (!job) return res.status(404).json({ error: 'Text job not found' });
 
-    const { name, channel_id, title, body: msgBody, days_of_week, mentions } = req.body;
+    const { name, channel_id, title, body: msgBody, mentions } = req.body;
+    let { days_of_week } = req.body;
 
-    if (mentions !== undefined && !Array.isArray(mentions)) {
-        return res.status(400).json({ error: 'mentions must be an array' });
-    }
+    if (name !== undefined && !String(name ?? '').trim()) return res.status(400).json({ error: 'name is required' });
+    if (channel_id !== undefined && !channel_id) return res.status(400).json({ error: 'channel_id is required' });
     if (msgBody !== undefined && (!msgBody || !String(msgBody).trim())) {
         return res.status(400).json({ error: 'body is required' });
     }
-    if (days_of_week !== undefined && days_of_week) {
-        if (String(days_of_week) === '0') {
-            return res.status(400).json({ error: 'select at least one day, or leave blank for every day' });
-        }
-        const days = String(days_of_week).split(',').map(s => parseInt(s.trim(), 10));
-        if (days.some(d => isNaN(d) || d < 1 || d > 7)) {
-            return res.status(400).json({ error: 'days_of_week must be comma-separated 1-7' });
-        }
-    }
+    const fieldErr = validateDaysOfWeek(days_of_week) || validateMentions(mentions);
+    if (fieldErr) return res.status(400).json({ error: fieldErr });
+
+    if ((job.recurrence || '').split(':')[0] === 'monthly') days_of_week = null;
 
     try {
         const fields = [];
@@ -539,7 +561,7 @@ app.put('/api/text-jobs/:id', (req, res) => {
         if (title !== undefined)        { fields.push('title = ?');        values.push(title); }
         if (msgBody !== undefined)      { fields.push('body = ?');         values.push(msgBody); }
         if (days_of_week !== undefined) { fields.push('days_of_week = ?'); values.push(days_of_week || null); }
-        if (mentions !== undefined)     { fields.push('mentions = ?');     values.push(JSON.stringify(mentions)); }
+        if (mentions !== undefined)     { fields.push('mentions = ?');     values.push(JSON.stringify(mentions || [])); }
 
         if (fields.length) {
             values.push(id);
