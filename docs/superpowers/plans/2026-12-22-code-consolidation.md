@@ -13,7 +13,7 @@ Plan for the findings in `docs/superpowers/specs/2026-12-22-code-consolidation-r
   - `admin/`: `npm run build --prefix admin` + `pm2 restart meerbot-admin`
   - `stats/`: `cd stats && npm run build` + `pm2 restart meerbot-stats --update-env`
 
-## Phase 0 · Live bugs (do first, A1 before Dec 29)
+## Phase 0 · Live bugs (DONE 2026-12-22, commits 0886655..87cade3, plus the OG fix 37ee55d)
 
 Small, independent fixes. One commit each, or batched, with a test for each where the code is testable.
 
@@ -69,7 +69,7 @@ No restart needed (tests only).
 - **A19.** `birthdayCheck` uses `Math.abs` in power formatting (or picks it up from B6) and builds its date window with `Date` arithmetic.
 - **A20.** QuickChart callers check `res.ok`. Remove the debug `console.log`.
 - **A21.** Fix `/help` gaps and CLAUDE.md's `/member` chart note.
-- **Open question:** OG announcement, `>=` vs `===` (needs your decision).
+- ~~OG announcement `>=` vs `===`~~ decided: once, at exactly 2 years. Shipped in Phase 0 (37ee55d).
 
 ## Phase 3 · `utils/members.js` + `utils/autocomplete.js` (B1, A14, B5)
 
