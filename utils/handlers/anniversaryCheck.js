@@ -127,7 +127,7 @@ async function checkAnniversaries(client) {
             const from = new Date(m.first_seen);
             const years = today.getUTCFullYear() - from.getUTCFullYear();
             if (
-                years >= OG_THRESHOLD_YEARS
+                years === OG_THRESHOLD_YEARS
                 && today.getUTCMonth() === from.getUTCMonth()
                 && today.getUTCDate() === from.getUTCDate()
             ) {

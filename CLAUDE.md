@@ -249,7 +249,7 @@ Key roles for code references:
 | `1571758016326406214` | RKF Black Bulls (leader) | Black Bulls leader · `guilds.leader_role_id`, the Black Bulls warband leader and its only override role (replaced Queen of the Frogs, `1303422881002426398`, 2026-11-16) |
 | `1434423850858446872` | RKF Frop (leader) | Frop leader · `guilds.leader_role_id`, the Frop warband leader and its only override role (was Kingdom-Emperor) |
 | `1330742760306638889` | Who Dis? | Stripped automatically on `/roster add` (`roster.js` `WHO_DIS_ROLE_ID`) |
-| `1502845579661672478` | OG RiffRaff | Auto-granted at 2-year anniversary (`anniversaryCheck.js` `OG_ROLE_ID`) |
+| `1502845579661672478` | OG RiffRaff | Auto-granted at the 2-year anniversary, with a one-time OG announcement (exactly year 2, not repeated at year 3+) (`anniversaryCheck.js` `OG_ROLE_ID`) |
 | `1403623545984127036` | Homestead | Pinged by `/invasion` (`invasion.js` `HOMESTEAD_ROLE_ID`) |
 | `1269053193996996709` | Senior | Tenure tier |
 | `1269053550156058634` | Junior | Tenure tier |
