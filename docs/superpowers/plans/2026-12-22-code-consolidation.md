@@ -6,7 +6,7 @@ Plan for the findings in `docs/superpowers/specs/2026-12-22-code-consolidation-r
 
 - Each phase is one or more commits straight to `main`, and each phase ships and restarts on its own, so this can run between feature work.
 - Gate every commit on the `npm test` exit code, never on grepping its output.
-- **Until Phase 1 lands, run only the specific test files a change touches**, not the whole suite. The full suite currently writes to production `guild.db`, and two tests make billed Claude calls (D1-D3).
+- Since Phase 1, `npm test` runs on a temp copy of the DB and is the gate. Run single files with `npm test -- <file>`. Never use bare `node --test <file>`: it skips the setup and hits the live DB.
 - Every phase that changes code behind a slash command updates `help.js`, CLAUDE.md and README/ARCHITECTURE in the same commit.
 - Restart cost by area:
   - bot code: `pm2 restart meerbot --update-env`
@@ -42,6 +42,7 @@ Done notes:
 - Shipped as `--test-global-setup`, not `--import`. The canary showed that on Node 24 `--import` runs only in each per-file child, so every file made its own copy and could not delete it on exit (Windows file lock). The global setup runs once in the parent, children inherit its env, and teardown deletes the copy after they exit.
 - Backstops beyond the plan: the setup also blanks the copy's relay webhook credentials and sets placeholder `ANTHROPIC_API_KEY`/`DISCORD_TOKEN`, all asserted by `test/isolation.test.js`.
 - Verified: a full run (578 pass) left the real DB identical (every table's row count, the `members` AUTOINCREMENT sequence, `claude_usage`, relay channels).
+- D4 partial, on purpose: `SCAN_AUTHORIZED_USER` and the auto-delete default no longer read live settings, but the scan-user test in `askCapabilities.test.js` still builds its role list from the copy's `command_permissions` rows. It no longer reads the live DB, and it is self-consistent (the member gets exactly the roles the rows require). Inserting or deleting those rows instead would race other test files on the shared copy.
 - D5 partial, on purpose: the remaining LIKE deletes match a timestamp plus random token, so they cannot hit a real row, and leftover rows from a failed test now die with the temp copy. The inline-cleanup to `finally` refactor was not worth the churn once the suite stopped touching the real DB.
 - The worktree's branch was fully merged and on origin; only August Playwright logs were untracked, so it was removed with `--force` and the branch kept.
 
