@@ -9,8 +9,8 @@ test('auto_delete_rules table exists with expected columns', () => {
 });
 
 test('AUTO_DELETE_SECONDS config default is 30', () => {
-    const botConfig = require('./botConfig');
-    assert.equal(botConfig.get('AUTO_DELETE_SECONDS'), '30');
+    const { CONFIG_META } = require('./botConfig');
+    assert.equal(CONFIG_META.AUTO_DELETE_SECONDS.default, '30');
 });
 
 test('pearl_bazaar_prices table exists with expected columns', () => {

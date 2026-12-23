@@ -72,8 +72,8 @@ test('handleTranslationEditSync updates the SOURCE row, not a sibling, when both
     // ordering. This test reproduces that ambiguity directly and confirms
     // handleTranslationEditSync's row.message_id === message.id guard picks the real
     // source row rather than accepting whichever row SQLite's unordered .get() returns.
-    const sourceChannelId = db.addRelayChannel({ channelId: 'chan-ambig-src', language: 'English', flagEmoji: '🇺🇸' });
-    const targetChannelId = db.addRelayChannel({ channelId: 'chan-ambig-target', language: 'Spanish', flagEmoji: '🇪🇸' });
+    const sourceChannelId = db.addRelayChannel({ channelId: 'chan-ambig-src', language: 'English', flagEmoji: '🇺🇸', relayGroup: 'ambig-group' });
+    const targetChannelId = db.addRelayChannel({ channelId: 'chan-ambig-target', language: 'Spanish', flagEmoji: '🇪🇸', relayGroup: 'ambig-group' });
 
     const groupId = db.insertRelayMessage({
         relayGroupMessageId: 0, channelId: 'chan-ambig-src', messageId: 'msg-ambig-src',
@@ -132,8 +132,8 @@ test('handleTranslationEditSync updates the SOURCE row, not a sibling, when both
 });
 
 test('resyncRelayGroup leaves stale copies in place (does not throw) when re-translation fails', async () => {
-    const sourceChannelId = db.addRelayChannel({ channelId: 'chan-resync-fail-src', language: 'English', flagEmoji: '🇺🇸' });
-    const targetChannelId = db.addRelayChannel({ channelId: 'chan-resync-fail-target', language: 'Spanish', flagEmoji: '🇪🇸' });
+    const sourceChannelId = db.addRelayChannel({ channelId: 'chan-resync-fail-src', language: 'English', flagEmoji: '🇺🇸', relayGroup: 'resync-fail-group' });
+    const targetChannelId = db.addRelayChannel({ channelId: 'chan-resync-fail-target', language: 'Spanish', flagEmoji: '🇪🇸', relayGroup: 'resync-fail-group' });
 
     const groupId = db.insertRelayMessage({
         relayGroupMessageId: 0, channelId: 'chan-resync-fail-src', messageId: 'msg-resync-fail-src',
@@ -170,9 +170,9 @@ test('resyncRelayGroup leaves stale copies in place (does not throw) when re-tra
 });
 
 test('resyncRelayGroup (direct unit test): stubbed Claude, multiple siblings, one webhook failure does not block the other', async () => {
-    const sourceChannelId = db.addRelayChannel({ channelId: 'chan-resync-multi-src', language: 'English', flagEmoji: '🇺🇸' });
-    const targetChannelId1 = db.addRelayChannel({ channelId: 'chan-resync-multi-t1', language: 'Spanish', flagEmoji: '🇪🇸' });
-    const targetChannelId2 = db.addRelayChannel({ channelId: 'chan-resync-multi-t2', language: 'Russian', flagEmoji: '🇷🇺' });
+    const sourceChannelId = db.addRelayChannel({ channelId: 'chan-resync-multi-src', language: 'English', flagEmoji: '🇺🇸', relayGroup: 'resync-multi-group' });
+    const targetChannelId1 = db.addRelayChannel({ channelId: 'chan-resync-multi-t1', language: 'Spanish', flagEmoji: '🇪🇸', relayGroup: 'resync-multi-group' });
+    const targetChannelId2 = db.addRelayChannel({ channelId: 'chan-resync-multi-t2', language: 'Russian', flagEmoji: '🇷🇺', relayGroup: 'resync-multi-group' });
 
     const groupId = db.insertRelayMessage({
         relayGroupMessageId: 0, channelId: 'chan-resync-multi-src', messageId: 'msg-resync-multi-src',
@@ -318,7 +318,7 @@ test('resyncRelayGroup rebuilds the quote-prefix and applies fitContent when edi
     }
 });
 
-test('resyncRelayGroup applies fitContent to keep the edited content under Discord\'s 2000-char limit (Fix 2)', async () => {
+test('resyncRelayGroup splits an edited copy over 2000 chars into an edited first chunk plus an appended chunk', async () => {
     const sourceChannelId = db.addRelayChannel({ channelId: 'chan-fit-src', language: 'English', flagEmoji: '🇺🇸', relayGroup: 'fit-test-group' });
     const targetChannelId = db.addRelayChannel({ channelId: 'chan-fit-target', language: 'Spanish', flagEmoji: '🇪🇸', relayGroup: 'fit-test-group' });
 
@@ -339,6 +339,12 @@ test('resyncRelayGroup applies fitContent to keep the edited content under Disco
         editedPayloads.push({ messageId, payload });
         return { id: messageId };
     };
+    const sentPayloads = [];
+    const originalSend = WebhookClient.prototype.send;
+    WebhookClient.prototype.send = async function (payload) {
+        sentPayloads.push(payload);
+        return { id: `msg-fit-extra-${sentPayloads.length}` };
+    };
     const originalCallClaude = translationRelayHandler.callClaude;
     const oversized = 'x'.repeat(2500);
     translationRelayHandler.callClaude = async () => ({
@@ -355,9 +361,15 @@ test('resyncRelayGroup applies fitContent to keep the edited content under Disco
         await resyncRelayGroup(stubClient, sourceRow, rebuilt);
 
         assert.strictEqual(editedPayloads.length, 1);
-        assert.ok(editedPayloads[0].payload.content.length <= 2000, `expected content to fit Discord's 2000-char limit, got length ${editedPayloads[0].payload.content.length}`);
+        assert.strictEqual(editedPayloads[0].messageId, 'msg-fit-copy');
+        assert.strictEqual(sentPayloads.length, 1);
+        for (const content of [editedPayloads[0].payload.content, sentPayloads[0].content]) {
+            assert.ok(content.length <= 2000, `chunk of length ${content.length} is over Discord's limit`);
+        }
+        assert.strictEqual((editedPayloads[0].payload.content + sentPayloads[0].content).replace(/\s/g, '').length, 2500);
     } finally {
         WebhookClient.prototype.editMessage = originalEdit;
+        WebhookClient.prototype.send = originalSend;
         translationRelayHandler.callClaude = originalCallClaude;
         db.deleteRelayMessagesByGroupId(groupId);
         db.removeRelayChannel(sourceChannelId);
@@ -457,17 +469,11 @@ test('handleTranslationEditSync routes its resync through enqueueRelay keyed by 
     }
 });
 
-test('handleTranslationEditSync updates the source row and edits target copies (real Claude call)', async () => {
-    // Requires ANTHROPIC_API_KEY to be set in this worktree's .env -- same live-API
-    // convention as the batching feature's stub-client + real-API split (see
-    // task-3-report.md). This test makes one real, small translation call.
+test('handleTranslationEditSync updates the source row and edits target copies', async () => {
     const { WebhookClient } = require('discord.js');
 
-    // resyncRelayGroup looks up each sibling's channel row via db.getRelayChannelByChannelId,
-    // so the target channel must be registered as a real relay channel row, not just
-    // referenced by a bare string id in insertRelayMessage.
-    const sourceChannelId = db.addRelayChannel({ channelId: 'chan-editsrc', language: 'English', flagEmoji: '🇺🇸' });
-    const targetChannelId = db.addRelayChannel({ channelId: 'chan-edittarget-1', language: 'Spanish', flagEmoji: '🇪🇸' });
+    const sourceChannelId = db.addRelayChannel({ channelId: 'chan-editsrc', language: 'English', flagEmoji: '🇺🇸', relayGroup: 'editsrc-group' });
+    const targetChannelId = db.addRelayChannel({ channelId: 'chan-edittarget-1', language: 'Spanish', flagEmoji: '🇪🇸', relayGroup: 'editsrc-group' });
 
     const groupId = db.insertRelayMessage({
         relayGroupMessageId: 0, channelId: 'chan-editsrc', messageId: 'msg-editsrc-1',
@@ -485,6 +491,11 @@ test('handleTranslationEditSync updates the source row and edits target copies (
         editedContent.push({ messageId, payload });
         return { id: messageId };
     };
+    const originalCallClaude = translationRelayHandler.callClaude;
+    translationRelayHandler.callClaude = async () => ({
+        translations: { Spanish: ['hola mundo ahora'] },
+        usage: { input_tokens: 1, output_tokens: 1 },
+    });
     const stubClient = {
         channels: {
             fetch: async () => ({
@@ -497,10 +508,12 @@ test('handleTranslationEditSync updates the source row and edits target copies (
 
         const updatedSource = db.getRelayMessageByMessageId('msg-editsrc-1');
         assert.strictEqual(updatedSource.text, 'hello world now');
-        assert.ok(editedContent.length > 0, 'expected at least one webhook editMessage call');
+        assert.strictEqual(editedContent.length, 1);
         assert.strictEqual(editedContent[0].messageId, 'msg-editcopy-1');
+        assert.strictEqual(editedContent[0].payload.content, 'hola mundo ahora');
     } finally {
         WebhookClient.prototype.editMessage = originalEdit;
+        translationRelayHandler.callClaude = originalCallClaude;
         db.deleteRelayMessagesByGroupId(groupId);
         db.removeRelayChannel(sourceChannelId);
         db.removeRelayChannel(targetChannelId);

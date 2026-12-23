@@ -35,7 +35,15 @@ Small, independent fixes. One commit each, or batched, with a test for each wher
 
 Restarts: bot + admin build/restart.
 
-## Phase 1 · Test isolation (prerequisite for every phase after this)
+## Phase 1 · Test isolation (DONE 2026-12-22)
+
+Done notes:
+
+- Shipped as `--test-global-setup`, not `--import`. The canary showed that on Node 24 `--import` runs only in each per-file child, so every file made its own copy and could not delete it on exit (Windows file lock). The global setup runs once in the parent, children inherit its env, and teardown deletes the copy after they exit.
+- Backstops beyond the plan: the setup also blanks the copy's relay webhook credentials and sets placeholder `ANTHROPIC_API_KEY`/`DISCORD_TOKEN`, all asserted by `test/isolation.test.js`.
+- Verified: a full run (578 pass) left the real DB identical (every table's row count, the `members` AUTOINCREMENT sequence, `claude_usage`, relay channels).
+- D5 partial, on purpose: the remaining LIKE deletes match a timestamp plus random token, so they cannot hit a real row, and leftover rows from a failed test now die with the temp copy. The inline-cleanup to `finally` refactor was not worth the churn once the suite stopped touching the real DB.
+- The worktree's branch was fully merged and on origin; only August Playwright logs were untracked, so it was removed with `--force` and the branch kept.
 
 1. **Test DB setup hook (D1).**
    - Add `test/setup.mjs` that sets `GUILD_DB_PATH` to a temp file created with `VACUUM INTO` from the real DB at the start of the run. Use the real DB, not `guild.test.db`, which lacks miner columns. dotenv does not override a variable that is already set, so presetting it works.

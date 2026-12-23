@@ -1,7 +1,8 @@
 require('dotenv').config();
 const test = require('node:test');
 const assert = require('node:assert');
-const { handleTranslationDeleteSync } = require('./translationRelayHandler');
+const translationRelayHandler = require('./translationRelayHandler');
+const { handleTranslationDeleteSync } = translationRelayHandler;
 const db = require('../db');
 
 test('handleTranslationDeleteSync no-ops when the deleted message is not a tracked relay message', async () => {
@@ -58,12 +59,16 @@ test('handleTranslationDeleteSync deletes all copies when the deleted message wa
 });
 
 test('handleTranslationDeleteSync re-translates remaining lines when one line of a batch is deleted', async () => {
-    // Requires ANTHROPIC_API_KEY -- resyncRelayGroup calls the real callClaude, same as
-    // Task 4's edit-sync test. This test makes one real, small translation call.
     const { WebhookClient } = require('discord.js');
     let srcId, targetId, groupId;
+    const edited = [];
     const originalEdit = WebhookClient.prototype.editMessage;
-    WebhookClient.prototype.editMessage = async function (messageId, payload) { return { id: messageId }; };
+    WebhookClient.prototype.editMessage = async function (messageId, payload) { edited.push([messageId, payload.content]); return { id: messageId }; };
+    const originalCallClaude = translationRelayHandler.callClaude;
+    translationRelayHandler.callClaude = async (source, targets, lines) => {
+        assert.deepStrictEqual(lines, ['second line']);
+        return { translations: { Spanish: ['segunda linea'] }, usage: { input_tokens: 1, output_tokens: 1 } };
+    };
     const stubClient = {
         channels: { fetch: async () => ({ createWebhook: async () => ({ id: 'wh-z', token: 'tok-z' }) }) },
     };
@@ -91,8 +96,10 @@ test('handleTranslationDeleteSync re-translates remaining lines when one line of
         const remaining = db.getRelayMessageByMessageId('msg-batch-b');
         assert.strictEqual(remaining.text, 'second line');
         assert.deepStrictEqual(JSON.parse(remaining.batch_message_ids), [{ messageId: 'msg-batch-b', text: 'second line' }]);
+        assert.deepStrictEqual(edited, [['msg-batchcopy-1', 'segunda linea']]);
     } finally {
         WebhookClient.prototype.editMessage = originalEdit;
+        translationRelayHandler.callClaude = originalCallClaude;
         // Same cascade note as the solo test above: resyncRelayGroup only UPDATEs rows
         // (it never deletes), so this test's message rows would leak indefinitely across
         // runs without an explicit delete here, unlike the solo test which self-cleans via

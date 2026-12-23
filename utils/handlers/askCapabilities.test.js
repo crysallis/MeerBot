@@ -109,11 +109,17 @@ test('visibleCommands hides the scan-user-only commands from everyone but the au
         review: { description: 'review', subcommands: [{ name: '/review list', desc: 'pending' }] },
         pearlbazaar: { description: 'pb', subcommands: [{ name: '/pearlbazaar floor:', desc: 'prices' }] },
     };
-    assert.deepEqual(visibleCommands(fakeMember({ id: 'someone-else' }), commands, {}), {});
-    const authorizedId = botConfig.get('SCAN_AUTHORIZED_USER');
-    const roleIds = db.prepare(`SELECT value_id FROM command_permissions WHERE type = 'role' AND command IN ('scan', 'review', 'pearlbazaar')`).all().map(r => r.value_id);
-    const out = visibleCommands(fakeMember({ id: authorizedId, roleIds }), commands, {});
-    assert.deepEqual(Object.keys(out).sort(), ['pearlbazaar', 'review', 'scan']);
+    const authorizedId = 'fixture-scan-user';
+    const originalGet = botConfig.get;
+    botConfig.get = (key, fallback) => key === 'SCAN_AUTHORIZED_USER' ? authorizedId : originalGet(key, fallback);
+    try {
+        assert.deepEqual(visibleCommands(fakeMember({ id: 'someone-else' }), commands, {}), {});
+        const roleIds = db.prepare(`SELECT value_id FROM command_permissions WHERE type = 'role' AND command IN ('scan', 'review', 'pearlbazaar')`).all().map(r => r.value_id);
+        const out = visibleCommands(fakeMember({ id: authorizedId, roleIds }), commands, {});
+        assert.deepEqual(Object.keys(out).sort(), ['pearlbazaar', 'review', 'scan']);
+    } finally {
+        botConfig.get = originalGet;
+    }
 });
 
 test('buildCapabilitySummary tells a non-authorized member the scan commands are scan-user only', () => {
