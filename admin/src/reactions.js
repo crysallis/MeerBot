@@ -97,8 +97,8 @@ export function renderDiscordMarkdown(text) {
   s = s.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>');
   s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
   s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
-  s = s.replace(/_([^_]+)_/g, '<em>$1</em>');
   s = s.replace(/__(.+?)__/g, '<u>$1</u>');
+  s = s.replace(/_([^_]+)_/g, '<em>$1</em>');
   s = s.replace(/~~(.+?)~~/g, '<del>$1</del>');
   s = s.replace(/^&gt; (.+)/gm, '<div style="border-left:3px solid var(--discord-quote-border);padding-left:10px;color:var(--discord-fg-muted);margin:2px 0">$1</div>');
   s = s.replace(/&lt;#(\d+)&gt;/g, (_, id) => {

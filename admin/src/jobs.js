@@ -1,5 +1,5 @@
 import { state } from './state.js';
-import { utcToLocal } from './utils.js';
+import { utcToLocal, escHtml } from './utils.js';
 import { createChipPicker } from './chipPicker.js';
 
 let allJobRows = [];
@@ -732,9 +732,9 @@ export function applyJobView() {
   tbody.innerHTML = filtered.length
     ? filtered.map(r => `
         <tr>
-          <td>${r.name}</td>
-          <td>${r.sent_at}</td>
-          <td class="${r.lateClass}">${r.late}</td>
+          <td>${escHtml(r.name)}</td>
+          <td>${escHtml(r.sent_at)}</td>
+          <td class="${escHtml(r.lateClass ?? "")}">${escHtml(r.late ?? "")}</td>
         </tr>`).join('')
     : '<tr><td colspan="3" class="muted-note">No matches.</td></tr>';
 }

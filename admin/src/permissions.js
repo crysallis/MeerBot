@@ -87,7 +87,7 @@ export async function loadPermissions() {
     tdCmd.innerHTML = `<code>${escHtml(g.command)}</code>`;
 
     const tdSub = document.createElement('td');
-    tdSub.innerHTML = g.subcommand ?? '<span class="muted-note">— whole command —</span>';
+    tdSub.innerHTML = g.subcommand != null ? escHtml(g.subcommand) : '<span class="muted-note">— whole command —</span>';
 
     const tdRoles = document.createElement('td');
     tdRoles.style.whiteSpace = 'normal';

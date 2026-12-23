@@ -6,7 +6,7 @@ const CONFIG_META = {
     // --- Channels ---
     BIRTHDAY_CHANNEL_ID:         { label: 'Birthday Channel',          description: 'Channel for birthday posts',              category: 'channels',    default: '' },
     ANNIVERSARY_CHANNEL_ID:      { label: 'Anniversary Channel',       description: 'Channel for anniversary posts',           category: 'channels',    default: '' },
-    GENERAL_CHANNEL_ID:          { label: 'General Channel',           description: 'Channel for daily reset messages',        category: 'channels',    default: '' },
+    GENERAL_CHANNEL_ID:          { label: 'General Channel',           description: 'Where the Translation role instructions go when a member has DMs off', category: 'channels',    default: '' },
     COMMAND_LOG_CHANNEL_ID:      { label: 'Command Log Channel',       description: 'Channel for command audit log',           category: 'channels',    default: '' },
     INACTIVITY_ALERT_CHANNEL_ID: { label: 'Inactivity Alert Channel',  description: 'Channel for inactivity alerts post-scan', category: 'channels',    default: '' },
     CHECKIN_RELAY_CHANNEL_ID:    { label: 'Check-in Relay Channel',    description: 'Channel for day-4 check-in DM responses', category: 'channels',    default: '' },

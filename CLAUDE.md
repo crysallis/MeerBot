@@ -222,7 +222,7 @@ Both paths share the same lateness model: `MAX_LATE_MINUTES` = 120 (skip sending
 - `ADMIN_PORT` env var · port for admin panel server (default `3001`)
 - Admin panel remote access (optional · only when exposed past localhost): `ADMIN_PUBLIC_HOST`, `ADMIN_OAUTH_REDIRECT`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `SESSION_SECRET` · full setup in `admin/REMOTE_ACCESS.md`. Local browser to 127.0.0.1 is always the `local` tier (no login); remote requires Discord OAuth2 and a Riff/Raff/RiffRaffian role.
 - Channel IDs and timing values are now DB-backed via `bot_config` · env vars still work as fallbacks but prefer editing via admin panel
-- `GENERAL_CHANNEL_ID` env var · general channel for scheduled messages (1229548159081123893)
+- `GENERAL_CHANNEL_ID` env var · general channel (1229548159081123893) · now only the fallback for the Translation role instructions when a member has DMs off · editable on the admin Commands tab
 - `COMMAND_LOG_CHANNEL_ID` env var · bot-chatter channel for command audit log (1343099233045184594)
 - `ANNIVERSARY_CHANNEL_ID` env var · riffraff guild channel for anniversary posts (1303421884687192174)
 - `ANNIVERSARY_TIME` env var · `HH:MM` UTC for anniversary post time (default `18:00` = 2pm EDT / 1pm EST)

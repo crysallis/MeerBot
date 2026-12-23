@@ -58,7 +58,15 @@ Done notes:
 
 No restart needed (tests only).
 
-## Phase 2 · Remaining bugs
+## Phase 2 · Remaining bugs (DONE 2026-12-22, commits b2e1185, 6ba516d and the admin commit after them)
+
+Done notes:
+
+- A15 differs from the plan: no retry inside edit or delete sync. A webhook can only edit or delete its own messages, so after Discord deletes it a fresh webhook cannot reach the old copies. `forgetDeadWebhook()` clears the cached credentials on 10015 so the next relay recreates it, and logs why the copies were not synced.
+- A18 link: `discord_name` is kept only when the same Discord id is re-linked; a different id clears it, since the old name would belong to someone else.
+- A18 boss: `sort_order` had the same `!= null` bug as `season` and was fixed with it; a non-number now returns 400.
+- A20: shared `utils/quickchart.js` `createChartUrl`. `/member` still posts its stats without the chart; `/guild chart` replies that the chart failed.
+- Admin route fixes were smoke-tested against a throwaway DB copy on port 3098.
 
 - **A9 + B8.**
   - Move `stripVariationSelectors` and `findPollReaction` into `utils/emoji.js`.
