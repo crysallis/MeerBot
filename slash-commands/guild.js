@@ -2,6 +2,7 @@ const { SlashCommandBuilder, EmbedBuilder, MessageFlags } = require('discord.js'
 const db = require('../utils/db');
 const { pickColor } = require('../utils/colors');
 const { enforcePermissions } = require('../utils/permissions');
+const { createChartUrl } = require('../utils/quickchart');
 
 function fmtPower(val) {
     if (!val) return '0';
@@ -560,12 +561,10 @@ async function handleChart(interaction, snapshot) {
 
     await interaction.deferReply();
 
-    const res = await fetch('https://quickchart.io/chart/create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chart: config, width: 800, height: 450, backgroundColor: 'white' }),
-    });
-    const { url } = await res.json();
+    const url = await createChartUrl({ chart: config, width: 800, height: 450, backgroundColor: 'white' });
+    if (!url) {
+        return interaction.editReply({ content: 'The chart service did not return a chart. Try again in a minute.' });
+    }
 
     await interaction.editReply({ embeds: [
         new EmbedBuilder()

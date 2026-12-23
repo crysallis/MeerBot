@@ -51,6 +51,16 @@ async function getOrCreateWebhook(channelRow, channel) {
     return new WebhookClient({ id: webhook.id, token: webhook.token });
 }
 
+// A webhook can only edit or delete its own messages, so once Discord has deleted it the copies
+// it sent are unreachable and retrying with a new webhook cannot help edit or delete sync.
+// Forgetting it here lets the next relay recreate it instead of failing on the stale credentials.
+function forgetDeadWebhook(channelRow, err) {
+    if (err?.code !== 10015 || !channelRow) return false;
+    db.setRelayChannelWebhook(channelRow.id, null, null);
+    console.error(`[TranslationRelay] Webhook for channel ${channelRow.channel_id} was deleted on Discord; its earlier copies can no longer be edited or deleted. The next relay creates a new one.`);
+    return true;
+}
+
 async function sendViaWebhook(channelRow, channel, payload) {
     try {
         const webhook = await getOrCreateWebhook(channelRow, channel);
@@ -520,7 +530,9 @@ async function resyncRelayGroup(client, sourceRow, rebuiltBatch, replyMessageId 
             });
             db.updateRelayMessageExtras(sibling.id, extraMessageIds);
         } catch (err) {
-            console.error(`[TranslationRelay] Failed to sync edit to channel ${sibling.channel_id}:`, err.message);
+            if (!forgetDeadWebhook(db.getRelayChannelByChannelId(sibling.channel_id), err)) {
+                console.error(`[TranslationRelay] Failed to sync edit to channel ${sibling.channel_id}:`, err.message);
+            }
         }
     }
     return siblings;
@@ -625,6 +637,7 @@ async function handleTranslationDeleteSync(message, client) {
                     try {
                         await webhook.deleteMessage(copyMessageId);
                     } catch (err) {
+                        if (forgetDeadWebhook(targetRow, err)) break;
                         console.error(`[TranslationRelay] Failed to delete relayed copy in channel ${sibling.channel_id}:`, err.message);
                     }
                 }
@@ -636,4 +649,4 @@ async function handleTranslationDeleteSync(message, client) {
     });
 }
 
-module.exports = { handleTranslationRelay, processTranslationRelay, stripCodeFence, parseTranslationJson, truncateQuote, takeBatch, openBatches, callClaude, handleTranslationReactionSync, handleTranslationEditSync, handleTranslationDeleteSync, rebuildBatchAfterChange, resyncRelayGroup, enqueueRelay, relayQueues };
+module.exports = { forgetDeadWebhook, handleTranslationRelay, processTranslationRelay, stripCodeFence, parseTranslationJson, truncateQuote, takeBatch, openBatches, callClaude, handleTranslationReactionSync, handleTranslationEditSync, handleTranslationDeleteSync, rebuildBatchAfterChange, resyncRelayGroup, enqueueRelay, relayQueues };

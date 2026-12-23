@@ -5,6 +5,7 @@ const { enforcePermissions } = require('../utils/permissions');
 const { memberHornStatus, hornRallyText } = require('../utils/hornRally');
 const { latestDuelWeek,weekHasDamageData, duelDamageText, duelCrestsText } = require('../utils/guildDuelRows');
 const { isMemberAfkForWeek } = require('../utils/guildDuelRecap');
+const { createChartUrl } = require('../utils/quickchart');
 
 function fmtPower(val) {
     if (!val) return '·';
@@ -223,15 +224,9 @@ module.exports = {
             };
 
             await interaction.deferReply();
-            const res = await fetch('https://quickchart.io/chart/create', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ chart: config, width: 700, height: 300, backgroundColor: '#1e1f22' }),
-            });
-            const json = await res.json();
-            console.log('[member chart] QuickChart response:', json);
-            embed.setImage(json.url);
-            await interaction.editReply({ embeds: [embed] });
+            const url = await createChartUrl({ chart: config, width: 700, height: 300, backgroundColor: '#1e1f22' });
+            if (url) embed.setImage(url);
+            await interaction.editReply({ content: url ? '' : 'The power chart is unavailable right now.', embeds: [embed] });
             return;
         }
 

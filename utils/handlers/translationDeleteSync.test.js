@@ -58,6 +58,46 @@ test('handleTranslationDeleteSync deletes all copies when the deleted message wa
     }
 });
 
+test('handleTranslationDeleteSync forgets a webhook Discord deleted and stops trying its copies', async () => {
+    const { WebhookClient } = require('discord.js');
+    let srcId, targetId, groupId;
+    const attempts = [];
+    const originalDelete = WebhookClient.prototype.deleteMessage;
+    WebhookClient.prototype.deleteMessage = async function (messageId) {
+        attempts.push(messageId);
+        throw Object.assign(new Error('Unknown Webhook'), { code: 10015 });
+    };
+    const stubClient = { channels: { fetch: async () => ({ createWebhook: async () => ({ id: 'wh-dead', token: 'tok-dead' }) }) } };
+    try {
+        srcId = db.addRelayChannel({ channelId: 'chan-deadwh-src', language: 'English', flagEmoji: '🇺🇸', relayGroup: 'deadwh-group' });
+        targetId = db.addRelayChannel({ channelId: 'chan-deadwh-target', language: 'Spanish', flagEmoji: '🇪🇸', relayGroup: 'deadwh-group' });
+        db.setRelayChannelWebhook(targetId, 'wh-stale', 'tok-stale');
+
+        groupId = db.insertRelayMessage({
+            relayGroupMessageId: 0, channelId: 'chan-deadwh-src', messageId: 'msg-deadwh-src',
+            authorId: 'user-1', authorDisplayName: 'Tester', language: 'English', text: 'solo',
+        });
+        db.setRelayMessageGroupId(groupId, groupId);
+        const copyId = db.insertRelayMessage({
+            relayGroupMessageId: groupId, channelId: 'chan-deadwh-target', messageId: 'msg-deadwh-copy',
+            authorId: 'user-1', authorDisplayName: 'Tester', language: 'Spanish', text: 'solo',
+        });
+        db.updateRelayMessageExtras(copyId, ['msg-deadwh-copy-2']);
+
+        await handleTranslationDeleteSync({ id: 'msg-deadwh-src' }, stubClient);
+
+        assert.deepStrictEqual(attempts, ['msg-deadwh-copy']);
+        const target = db.getRelayChannelByChannelId('chan-deadwh-target');
+        assert.strictEqual(target.webhook_id, null);
+        assert.strictEqual(target.webhook_token, null);
+    } finally {
+        WebhookClient.prototype.deleteMessage = originalDelete;
+        if (groupId) db.deleteRelayMessagesByGroupId(groupId);
+        if (srcId) db.removeRelayChannel(srcId);
+        if (targetId) db.removeRelayChannel(targetId);
+    }
+});
+
 test('handleTranslationDeleteSync re-translates remaining lines when one line of a batch is deleted', async () => {
     const { WebhookClient } = require('discord.js');
     let srcId, targetId, groupId;

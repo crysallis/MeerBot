@@ -113,6 +113,7 @@ const COMMANDS = {
         subcommands: [
             { name: '/anniversary list count:', desc: 'Show the next N upcoming anniversaries (default 5, max 20). Only you see the reply.' },
             { name: '/anniversary upcoming days:', desc: 'Show all anniversaries in the next N days (default 30, max 365). Only you see the reply.' },
+            { name: '/anniversary set member: date:', desc: 'Override the join date (YYYY-MM-DD) that anniversaries count from for a member. Only you see the reply.' },
         ],
     },
     remindme: {
@@ -175,7 +176,7 @@ const COMMANDS = {
     afk: {
         description: 'Mark members as AFK to exempt them from inactivity alerts.',
         subcommands: [
-            { name: '/afk set name: reason: return_date:', desc: 'Mark a member AFK. Reason and return date optional. Date format: YYYY-MM-DD. The reply is public.' },
+            { name: '/afk set name: reason: return_date:', desc: 'Mark a member AFK. Reason required, return date optional (YYYY-MM-DD). The reply is public.' },
             { name: '/afk clear name:',                    desc: 'Remove AFK status from a member. The reply is public.' },
             { name: '/afk list',                           desc: 'Show all currently AFK members. Only you see the reply.' },
         ],
@@ -205,7 +206,14 @@ const COMMANDS = {
         subcommands: [
             { name: '/wishlist add item: priority:', desc: 'Submit a new wishlist item with high / medium / low priority. Only you see the reply.' },
             { name: '/wishlist list',                desc: 'View all wishlist items sorted by priority then date. The reply is public.' },
+            { name: '/wishlist update id: status:',  desc: 'Set the status of an item: not started, in progress, completed or abandoned. Only you see the reply.' },
             { name: '/wishlist remove id:',          desc: 'Remove a wishlist item by its ID. Only you see the reply.' },
+        ],
+    },
+    reactions: {
+        description: 'Message reaction rules, managed on the admin panel.',
+        subcommands: [
+            { name: '/reactions', desc: 'List the configured message reaction rules. Only you see the reply.' },
         ],
     },
     newsletter: {
@@ -321,7 +329,7 @@ const SUMMARIES = {
     member: 'Look up a member by name or @mention',
     invasion: 'Ping Homestead to repel an invasion',
     link: 'Link your Discord to your in-game name',
-    anniversary: 'list · upcoming',
+    anniversary: 'list · upcoming · set',
     remindme: 'Set · list · cancel personal reminders',
     ping: 'Latency check with a quip',
     glory: 'Clash of Glory vote · confirm · count',
@@ -340,7 +348,8 @@ const SUMMARIES = {
     afk: 'Set · clear · list AFK status',
     season: 'add · activate · inactivate · allyadd · allyremove · allylist',
     recruitment: 'add · list · update · remove prospects',
-    wishlist: 'add · list · remove wishlist items',
+    wishlist: 'add · list · update · remove wishlist items',
+    reactions: 'List message reaction rules',
     newsletter: 'note add/list/remove · generate · seed',
     roster: 'add · remove · transfer guild members',
 };

@@ -19,18 +19,25 @@ function randomWish() {
 
 function fmtPower(val) {
     if (!val) return null;
-    if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1)}M`;
-    return `${(val / 1_000).toFixed(0)}K`;
+    const sign = val < 0 ? '-' : '';
+    const abs = Math.abs(val);
+    if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(1)}M`;
+    return `${sign}${(abs / 1_000).toFixed(0)}K`;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function lastYearWindow(month, day, now = new Date()) {
+    const target = new Date(Date.UTC(now.getUTCFullYear() - 1, month - 1, day));
+    return {
+        target: target.toISOString(),
+        start: new Date(target.getTime() - 14 * DAY_MS).toISOString(),
+        end: new Date(target.getTime() + 15 * DAY_MS).toISOString(),
+    };
 }
 
 function lastYearPower(memberId, month, day) {
-    const now = new Date();
-    const year = now.getUTCFullYear() - 1;
-    const mm = month.toString().padStart(2, '0');
-    const dd = day.toString().padStart(2, '0');
-    const target = `${year}-${mm}-${dd}`;
-    const windowStart = `${year}-${mm}-${String(day - 14).padStart(2, '0')}`;
-    const windowEnd   = `${year}-${mm}-${String(day + 14).padStart(2, '0')}`;
+    const { target, start: windowStart, end: windowEnd } = lastYearWindow(month, day);
 
     const row = db.prepare(`
         SELECT ms.combat_power_value
@@ -137,3 +144,5 @@ module.exports = async function handleBirthdayCheck(client, job) {
 
 module.exports.buildBirthdayEmbed = buildBirthdayEmbed;
 module.exports.checkBirthdays = checkBirthdays;
+module.exports.fmtPower = fmtPower;
+module.exports.lastYearWindow = lastYearWindow;
