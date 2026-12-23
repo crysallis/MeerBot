@@ -277,9 +277,8 @@ async function handleTextJob(client, job) {
     }
 }
 
-async function tick(client) {
-    const due = db.prepare(`
-        SELECT sj.id, sj.type, sj.recurrence, sj.fire_at, sj.created_at, sj.day_of_month,
+const DUE_JOBS_SQL = `
+        SELECT sj.id, sj.type, sj.recurrence, sj.fire_at, sj.created_at, sj.day_of_month, sj.last_day_offset,
                rj.user_id, rj.channel_id, rj.guild_id, rj.message,
                scj.handler_path, scj.args,
                rf.user_id AS rf_user_id, rf.channel_id AS rf_channel_id, rf.recruitment_id,
@@ -294,7 +293,10 @@ async function tick(client) {
         LEFT JOIN recruitment rec ON rec.id = rf.recruitment_id
         LEFT JOIN text_jobs tj ON tj.job_id = sj.id
         WHERE datetime(sj.fire_at) <= datetime('now') AND sj.enabled = 1
-    `).all();
+    `;
+
+async function tick(client) {
+    const due = db.prepare(DUE_JOBS_SQL).all();
 
     for (const job of due) {
         try {
@@ -336,4 +338,4 @@ function initJobScheduler(client) {
     console.log('[JobScheduler] Initialized · polling every 30s');
 }
 
-module.exports = { initJobScheduler, computeMonthlyNext, MONTHLY_LAST_DAY, findPollReaction, nextFire, nextDailyAt, nextWeeklyAt };
+module.exports = { initJobScheduler, computeMonthlyNext, MONTHLY_LAST_DAY, findPollReaction, nextFire, nextDailyAt, nextWeeklyAt, DUE_JOBS_SQL };

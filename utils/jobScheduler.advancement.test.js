@@ -2,7 +2,31 @@ require('dotenv').config();
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { nextFire, nextDailyAt, nextWeeklyAt } = require('./jobScheduler');
+const Database = require('better-sqlite3');
+const { nextFire, nextDailyAt, nextWeeklyAt, DUE_JOBS_SQL, MONTHLY_LAST_DAY } = require('./jobScheduler');
+
+test('tick query carries last_day_offset through to nextFire', () => {
+  const h = new Database(':memory:');
+  h.exec(`
+    CREATE TABLE scheduled_jobs (id INTEGER PRIMARY KEY, type TEXT, fire_at TEXT, recurrence TEXT,
+      day_of_month INTEGER, last_day_offset INTEGER, created_at TEXT, enabled INTEGER DEFAULT 1);
+    CREATE TABLE remindme_jobs (job_id INTEGER, user_id TEXT, channel_id TEXT, guild_id TEXT, message TEXT);
+    CREATE TABLE script_jobs (job_id INTEGER, handler_path TEXT, args TEXT);
+    CREATE TABLE recruitment_followups (job_id INTEGER, user_id TEXT, channel_id TEXT, recruitment_id INTEGER);
+    CREATE TABLE recruitment (id INTEGER PRIMARY KEY, name TEXT);
+    CREATE TABLE text_jobs (job_id INTEGER, name TEXT, channel_id TEXT, title TEXT, body TEXT,
+      mentions TEXT, days_of_week TEXT, log_name TEXT);
+  `);
+  h.prepare(`INSERT INTO scheduled_jobs (type, fire_at, recurrence, day_of_month, last_day_offset, created_at)
+             VALUES ('text_job', '2020-01-29T00:00:00.000Z', 'monthly:1', ?, 2, '2020-01-01')`).run(MONTHLY_LAST_DAY);
+
+  const [row] = h.prepare(DUE_JOBS_SQL).all();
+  assert.equal(row.last_day_offset, 2);
+
+  const next = new Date(nextFire(row));
+  const lastDay = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
+  assert.equal(next.getUTCDate(), lastDay - 2);
+});
 
 test('nextFire: daily:1 advances by exactly one day', () => {
   // Use a future fire_at to test pure advancement without triggering fast-forward logic.
