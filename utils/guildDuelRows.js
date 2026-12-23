@@ -1,4 +1,6 @@
 const { afkMemberIdsForWeek } = require('./duelWeeks');
+const { formatDamage } = require('./format');
+const { DAMAGE_MIN_ROWS } = require('./guildDuelConstants');
 
 function missingForPeriod(db, period) {
 	return db.prepare(`
@@ -85,22 +87,13 @@ function latestDuelWeek(db, memberId) {
 
 // A week only counts as having damage data once the weekend scan clearly ran (10+ members with damage),
 // so a week from before damage capture is never reported as "no damage".
-function weekHasDamageData(db, period, minRows = 10) {
+function weekHasDamageData(db, period, minRows = DAMAGE_MIN_ROWS) {
 	return db.prepare('SELECT COUNT(*) AS n FROM guild_duel_rankings WHERE period_start = ? AND damage > 0')
 		.get(period).n >= minRows;
 }
 
-function formatDuelDamage(damage) {
-	if (damage >= 1e9) {
-		const b = damage / 1e9;
-		const shown = b >= 100 ? Math.round(b) : Math.round(b * 10) / 10;
-		return `${Number.isInteger(shown) ? shown : shown.toFixed(1)}B`;
-	}
-	return `${Math.round(damage / 1e6)}M`;
-}
-
 function duelDamageText(row, weekHasData, afk = false) {
-	if (row && row.damage > 0) return afk ? `${formatDuelDamage(row.damage)} · AFK` : formatDuelDamage(row.damage);
+	if (row && row.damage > 0) return afk ? `${formatDamage(row.damage)} · AFK` : formatDamage(row.damage);
 	if (afk) return 'AFK';
 	return row && weekHasData ? 'No damage' : '·';
 }
@@ -115,7 +108,7 @@ function duelCrestsText(row, afk = false, currentlyAfk = false) {
 
 // Weekly damage for the stats site: only weeks where the weekend scan clearly ran (10+ members with
 // damage), the damage rows for those weeks, and who was AFK in each (same rule as the recap).
-function damageReport(db, minRows = 10) {
+function damageReport(db, minRows = DAMAGE_MIN_ROWS) {
 	const periods = db.prepare(`
 		SELECT period_start FROM guild_duel_rankings WHERE damage > 0
 		GROUP BY period_start HAVING COUNT(*) >= ? ORDER BY period_start

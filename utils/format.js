@@ -11,4 +11,15 @@ function signedPower(delta, zero = '+0') {
     return delta > 0 ? `+${fmtPower(delta)}` : fmtPower(delta);
 }
 
-module.exports = { fmtPower, signedPower };
+// Same rules as stats/src/charts/guildDuelDamage.mjs formatDamage (format.test.js checks they agree).
+function formatDamage(damage) {
+    if (damage >= 1e9) {
+        const b = damage / 1e9;
+        if (b >= 100) return `${Math.round(b).toLocaleString('en-US')}B`;
+        const shown = Math.round(b * 10) / 10;
+        return `${Number.isInteger(shown) ? shown : shown.toFixed(1)}B`;
+    }
+    return `${Math.round(damage / 1e6)}M`;
+}
+
+module.exports = { fmtPower, signedPower, formatDamage };

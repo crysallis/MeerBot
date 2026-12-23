@@ -1,3 +1,6 @@
+const { isoDate, weekStartOf, loadAfkSpans, spanOverlapsWeek } = require('./duelWeeks');
+const { HIT_CRESTS, DAMAGE_MIN_ROWS, DEFAULT_HIT_FLOOR } = require('./guildDuelConstants');
+
 const DAY = 24 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
 
@@ -7,7 +10,7 @@ const THRESHOLDS = {
 	lookback: 8,
 	flagWeeks: 3,
 	minWeeks: 4,
-	hitFloor: 50,
+	hitFloor: DEFAULT_HIT_FLOOR,
 };
 
 const CONFIG_KEYS = {
@@ -19,14 +22,8 @@ const CONFIG_KEYS = {
 	hitFloor: 'GUILDDUEL_HIT_FLOOR',
 };
 
-const HIT_CRESTS = 200;
-const DAMAGE_MIN_ROWS = 10;
-
 function weekStartUtc(input) {
-	const d = new Date(input);
-	const today = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-	const daysSinceMonday = (d.getUTCDay() + 6) % 7;
-	return new Date(today - daysSinceMonday * DAY).toISOString().slice(0, 10);
+	return weekStartOf(isoDate(new Date(input)));
 }
 
 function isCompleteScan(weekStart, scrapedAt) {
@@ -61,13 +58,7 @@ function groupBy(rows, keyFn) {
 
 function makeAfkCheck(afkSpans) {
 	const byMember = groupBy(afkSpans, s => s.memberId);
-	return (memberId, week) => {
-		const weekStart = Date.parse(`${week}T00:00:00Z`);
-		const weekEnd = weekStart + 7 * DAY;
-		return (byMember.get(memberId) || []).some(s =>
-			Date.parse(s.startedAt) < weekEnd && (s.endedAt == null || Date.parse(s.endedAt) >= weekStart)
-		);
-	};
+	return (memberId, week) => (byMember.get(memberId) || []).some(s => spanOverlapsWeek(s, week));
 }
 
 // Damage is context, never a trigger on its own. A week only counts once enough members have damage
@@ -229,15 +220,7 @@ function loadRows(db) {
 	const activeIds = new Set(
 		db.prepare("SELECT id FROM members WHERE active = 1 AND pending = 0").all().map(r => r.id)
 	);
-	const afkSpans = [
-		...db.prepare("SELECT member_id AS memberId, started_at AS startedAt, ended_at AS endedAt FROM member_afk_history").all(),
-		...db.prepare(`
-			SELECT member_id AS memberId, set_at AS startedAt,
-			       CASE WHEN return_date IS NULL THEN NULL ELSE return_date || 'T23:59:59.999Z' END AS endedAt
-			FROM member_afk
-		`).all(),
-	];
-	return { crestRows, damageRows, actRows, activeIds, afkSpans };
+	return { crestRows, damageRows, actRows, activeIds, afkSpans: loadAfkSpans(db) };
 }
 
 module.exports = { THRESHOLDS, CONFIG_KEYS, thresholdsFromConfig, weekStartUtc, isCompleteScan, evaluate, loadRows };

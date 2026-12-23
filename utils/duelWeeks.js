@@ -20,21 +20,31 @@ function weekStartOf(str) {
     return isoDate(new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * DAY_MS));
 }
 
-// A member is excluded when an AFK period touched the duel week: a current record that
-// started before the week ended (unless its return date already passed before the week),
-// or any history row overlapping it. AFK that began after the week does not count.
+// Every AFK period as {memberId, startedAt, endedAt}: finished ones from history, plus current
+// records running to the end of their return day (open-ended when there is no return date).
+function loadAfkSpans(handle) {
+    return [
+        ...handle.prepare('SELECT member_id AS memberId, started_at AS startedAt, ended_at AS endedAt FROM member_afk_history').all(),
+        ...handle.prepare(`
+            SELECT member_id AS memberId, set_at AS startedAt,
+                   CASE WHEN return_date IS NULL THEN NULL ELSE return_date || 'T23:59:59.999Z' END AS endedAt
+            FROM member_afk
+        `).all(),
+    ];
+}
+
+// An AFK period touches a duel week when it started before the week ended and had not ended
+// before the week began. AFK that began after the week does not count.
+function spanOverlapsWeek(span, weekStart) {
+    const start = Date.parse(`${weekStart}T00:00:00Z`);
+    return Date.parse(span.startedAt) < start + 7 * DAY_MS && (span.endedAt == null || Date.parse(span.endedAt) >= start);
+}
+
 function afkMemberIdsForWeek(handle, weekStart, onlyMemberId = null) {
-    const weekEnd = `${addDays(weekStart, 7)}T00:00:00.000Z`;
-    const weekStartIso = `${weekStart}T00:00:00.000Z`;
     const ids = new Set();
-    for (const r of handle.prepare('SELECT member_id, set_at, return_date FROM member_afk').all()) {
-        if (onlyMemberId != null && r.member_id !== onlyMemberId) continue;
-        if (r.set_at < weekEnd && !(r.return_date && r.return_date < weekStart)) ids.add(r.member_id);
-    }
-    for (const r of handle.prepare(
-        'SELECT member_id FROM member_afk_history WHERE started_at < ? AND (ended_at IS NULL OR ended_at >= ?)'
-    ).all(weekEnd, weekStartIso)) {
-        if (onlyMemberId == null || r.member_id === onlyMemberId) ids.add(r.member_id);
+    for (const s of loadAfkSpans(handle)) {
+        if (onlyMemberId != null && s.memberId !== onlyMemberId) continue;
+        if (spanOverlapsWeek(s, weekStart)) ids.add(s.memberId);
     }
     return ids;
 }
@@ -43,4 +53,6 @@ function isMemberAfkForWeek(handle, memberId, weekStart) {
     return afkMemberIdsForWeek(handle, weekStart, memberId).has(memberId);
 }
 
-module.exports = { parseUtcDate, isoDate, addDays, weekStartOf, afkMemberIdsForWeek, isMemberAfkForWeek };
+module.exports = {
+    parseUtcDate, isoDate, addDays, weekStartOf, loadAfkSpans, spanOverlapsWeek, afkMemberIdsForWeek, isMemberAfkForWeek,
+};

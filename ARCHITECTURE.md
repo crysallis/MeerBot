@@ -278,8 +278,7 @@ All thirteen `/guild` subcommands in one file. Shared helpers:
 
 - `getLatestSnapshot()` · fetches the most recent snapshot row
 - `getPrevSnapshotId(latestId)` · fetches the snapshot before the latest (for growth/nogrowth comparisons)
-- `currentWeekStart()` · returns Monday 00:00 UTC as an ISO string (mirrors the Python logic)
-- `newMemberIds(snapshotId)` · returns a Set of member_ids whose `first_seen` is >= this week's Monday
+- `newMemberIds(snapshotId)` · returns a Set of member_ids whose `first_seen` is >= this week's Monday (UTC, via `duelWeeks.weekStartOf`)
 - `afkMemberIds()` · returns a Set of member_ids currently in `member_afk`
 - `badge(memberId, newIds, afkIds)` · returns `' ✈️'`, `' 🆕'`, both, or empty string
 

@@ -1,0 +1,6 @@
+module.exports = {
+	HIT_CRESTS: 200,
+	DAMAGE_MIN_ROWS: 10,
+	CRESTS_MIN_ROWS: 10,
+	DEFAULT_HIT_FLOOR: 50,
+};

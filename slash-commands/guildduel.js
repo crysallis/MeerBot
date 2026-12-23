@@ -9,9 +9,8 @@ const { filterChoices } = require("../utils/autocomplete");
 const { evaluate, loadRows, thresholdsFromConfig } = require("../utils/guildDuelLow");
 const { damageLine, zeroSection, damageFooter } = require("../utils/guildDuelLowFormat");
 const { missingForPeriod, noDamageForWeek, weekHasDamageData, upsertCrests } = require("../utils/guildDuelRows");
-const {
-	weekStartOf, afkMemberIdsForWeek, evaluateRecap, classifyWeek, listRecapWeeks, buildRecapEmbed, recapMessage,
-} = require("../utils/guildDuelRecap");
+const { weekStartOf, afkMemberIdsForWeek } = require("../utils/duelWeeks");
+const { evaluateRecap, classifyWeek, listRecapWeeks, buildRecapEmbed, recapMessage } = require("../utils/guildDuelRecap");
 
 function signed(n) {
 	return `${n >= 0 ? "+" : ""}${Math.round(n).toLocaleString("en-US")}`;
@@ -135,7 +134,7 @@ module.exports = {
 			const verdict = classifyWeek(db, weekStart);
 			if (verdict.kind !== "ok") return interaction.reply({ content: recapMessage(verdict), flags: MessageFlags.Ephemeral });
 			const rows = db.prepare("SELECT member_id, crests, damage FROM guild_duel_rankings WHERE period_start = ?").all(weekStart);
-			const result = evaluateRecap(rows, afkMemberIdsForWeek(db, weekStart), thresholdsFromConfig(botConfig.get).hitFloor / 100);
+			const result = evaluateRecap(rows, afkMemberIdsForWeek(db, weekStart), thresholdsFromConfig(botConfig.get).hitFloor);
 			if (!result) return interaction.reply({ content: recapMessage({ kind: "no-data" }), flags: MessageFlags.Ephemeral });
 			return interaction.reply({ embeds: [buildRecapEmbed(result, weekStart)] });
 		}

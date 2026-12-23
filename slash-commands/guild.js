@@ -5,6 +5,7 @@ const { enforcePermissions } = require('../utils/permissions');
 const { createChartUrl } = require('../utils/quickchart');
 const { respondFiltered } = require('../utils/autocomplete');
 const { buildPagedEmbeds } = require('../utils/discordText');
+const { isoDate, weekStartOf } = require('../utils/duelWeeks');
 
 const format = require('../utils/format');
 const { signedPower } = format;
@@ -22,18 +23,8 @@ function snapshotDate(snapshot) {
     return snapshot.scraped_at.slice(0, 16).replace('T', ' ') + ' UTC';
 }
 
-function currentWeekStart() {
-    const now = new Date();
-    const dayOfWeek = now.getUTCDay();
-    const daysSinceMonday = (dayOfWeek + 6) % 7;
-    const monday = new Date(now);
-    monday.setUTCDate(now.getUTCDate() - daysSinceMonday);
-    monday.setUTCHours(0, 0, 0, 0);
-    return monday.toISOString().slice(0, 19);
-}
-
 function newMemberIds(snapshotId) {
-    const weekStart = currentWeekStart();
+    const weekStart = weekStartOf(isoDate(new Date()));
     const rows = db.prepare(`
         SELECT ms.member_id FROM member_snapshots ms
         JOIN members m ON m.id = ms.member_id

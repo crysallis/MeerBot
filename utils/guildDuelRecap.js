@@ -1,10 +1,11 @@
 const { EmbedBuilder } = require('discord.js');
 const { pickColor } = require('./colors');
-const { parseUtcDate, isoDate, addDays, weekStartOf, afkMemberIdsForWeek, isMemberAfkForWeek } = require('./duelWeeks');
+const { parseUtcDate, isoDate, addDays, weekStartOf } = require('./duelWeeks');
+const { HIT_CRESTS, DAMAGE_MIN_ROWS, CRESTS_MIN_ROWS, DEFAULT_HIT_FLOOR } = require('./guildDuelConstants');
+const { weekHasDamageData } = require('./guildDuelRows');
+const { formatDamage } = require('./format');
+const { plural } = require('./discordText');
 
-const HIT_CRESTS = 200;
-const DEFAULT_HIT_FLOOR = 0.5;
-const MIN_ROWS = 10;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -30,7 +31,7 @@ function shortRange(weekStart) {
 
 // Hits are crests / 200. The yardstick is the guild's mean damage per hit among members who attacked
 // (total damage / total hits); "unspent" hits are estimated at that mean. hitFloor is the shared
-// Guild Duel setting (a share of the mean hit, 0.5 = half): a dealer under it "used only a small part
+// Guild Duel setting (a percent of the mean hit, 50 = half): a dealer under it "used only a small part
 // of their crests". No member ids or names come out.
 function evaluateRecap(rows, afkIds, hitFloor = DEFAULT_HIT_FLOOR) {
     const active = rows.filter(r => !afkIds.has(r.member_id));
@@ -48,7 +49,7 @@ function evaluateRecap(rows, afkIds, hitFloor = DEFAULT_HIT_FLOOR) {
     let lowHits = 0;
     for (const r of dealers) {
         const hits = r.crests / HIT_CRESTS;
-        if (r.damage / hits < hitFloor * meanPerHit) {
+        if (r.damage / hits < (hitFloor / 100) * meanPerHit) {
             lowCount++;
             lowHits += hits - r.damage / meanPerHit;
         }
@@ -72,8 +73,8 @@ function evaluateRecap(rows, afkIds, hitFloor = DEFAULT_HIT_FLOOR) {
 function recapWeeksWithData(handle) {
     return handle.prepare(
         `SELECT period_start FROM guild_duel_rankings GROUP BY period_start
-         HAVING COUNT(damage) >= ? AND COUNT(crests) >= ? ORDER BY period_start DESC`
-    ).all(MIN_ROWS, MIN_ROWS).map(r => r.period_start);
+         HAVING SUM(damage > 0) >= ? AND COUNT(crests) >= ? ORDER BY period_start DESC`
+    ).all(DAMAGE_MIN_ROWS, CRESTS_MIN_ROWS).map(r => r.period_start);
 }
 
 function classifyWeek(handle, weekStart, now = new Date()) {
@@ -82,16 +83,14 @@ function classifyWeek(handle, weekStart, now = new Date()) {
     if (weekStart > currentWeek) return { kind: 'future', weekStart };
     if (weekStart === currentWeek) return { kind: 'current', weekStart };
 
-    const counts = handle.prepare(
-        'SELECT COUNT(damage) AS d, COUNT(crests) AS c FROM guild_duel_rankings WHERE period_start = ?'
-    ).get(weekStart);
-    if (counts.d >= MIN_ROWS) {
-        return counts.c >= MIN_ROWS ? { kind: 'ok', weekStart } : { kind: 'crests-pending', weekStart };
+    if (weekHasDamageData(handle, weekStart)) {
+        const crests = handle.prepare('SELECT COUNT(crests) AS c FROM guild_duel_rankings WHERE period_start = ?').get(weekStart).c;
+        return crests >= CRESTS_MIN_ROWS ? { kind: 'ok', weekStart } : { kind: 'crests-pending', weekStart };
     }
     const firstRow = handle.prepare(
         `SELECT MIN(period_start) AS p FROM
-           (SELECT period_start FROM guild_duel_rankings GROUP BY period_start HAVING COUNT(damage) >= ?)`
-    ).get(MIN_ROWS);
+           (SELECT period_start FROM guild_duel_rankings GROUP BY period_start HAVING SUM(damage > 0) >= ?)`
+    ).get(DAMAGE_MIN_ROWS);
     const firstWeek = firstRow ? firstRow.p : null;
     return !firstWeek || weekStart < firstWeek
         ? { kind: 'before-data', weekStart, firstWeek }
@@ -105,15 +104,9 @@ function listRecapWeeks(handle, now = new Date()) {
         .map(w => ({ weekStart: w, label: shortRange(w) }));
 }
 
-function fmtB(damage) {
-    return `${Math.round(damage / 1e9).toLocaleString('en-US')}B`;
-}
-
-const { plural } = require('./discordText');
-
 function groupLine(group) {
     if (group.count === 0) return 'None';
-    return `${plural(group.count, 'member')}\nabout ${Math.round(group.hits)} unspent hits · roughly ${fmtB(group.damage)}`;
+    return `${plural(group.count, 'member')}\nabout ${Math.round(group.hits)} unspent hits · roughly ${formatDamage(group.damage)}`;
 }
 
 function buildRecapEmbed(result, weekStart) {
@@ -124,13 +117,13 @@ function buildRecapEmbed(result, weekStart) {
         .addFields(
             {
                 name: 'Guild total',
-                value: `**${fmtB(result.totalDamage)}** damage over about **${hits} hits**\nAverage **${(result.avgPerHit / 1e9).toFixed(1)}B per hit**`,
+                value: `**${formatDamage(result.totalDamage)}** damage over about **${hits} hits**\nAverage **${formatDamage(result.avgPerHit)} per hit**`,
             },
             { name: 'Earned crests, never attacked', value: groupLine(result.zero) },
             { name: 'Used only a small part of their crests', value: groupLine(result.low) },
             {
                 name: 'Left on the table',
-                value: `about **${Math.round(result.combined.hits)} unspent hits** · roughly **${fmtB(result.combined.damage)}**\n${result.combined.pct.toFixed(1)}% on top of what we dealt`,
+                value: `about **${Math.round(result.combined.hits)} unspent hits** · roughly **${formatDamage(result.combined.damage)}**\n${result.combined.pct.toFixed(1)}% on top of what we dealt`,
             },
         )
         .setFooter({ text: `AFK members excluded · estimates use the guild mean hit (${(result.meanPerHit / 1e9).toFixed(2)}B) · one hit = ${HIT_CRESTS} crests` })
@@ -159,6 +152,5 @@ function recapMessage(c) {
 }
 
 module.exports = {
-    weekStartOf, formatWeekRange, formatBossWindow, shortRange, afkMemberIdsForWeek, isMemberAfkForWeek, evaluateRecap,
-    classifyWeek, listRecapWeeks, buildRecapEmbed, recapMessage,
+    formatWeekRange, formatBossWindow, shortRange, evaluateRecap, classifyWeek, listRecapWeeks, buildRecapEmbed, recapMessage,
 };

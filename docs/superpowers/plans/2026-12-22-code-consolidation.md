@@ -133,7 +133,15 @@ Done notes:
 - Migrate relay, ask (both paths share one `answer()`), the anniversary module and newsletter.
 - Drop the three `insert*Usage` wrappers.
 
-## Phase 6 · Guild Duel consolidation (B4)
+## Phase 6 · Guild Duel consolidation (B4) (DONE 2026-12-23)
+
+Done notes:
+
+- `duelWeeks.js` gained `loadAfkSpans(h)` and `spanOverlapsWeek(span, weekStart)`. `afkMemberIdsForWeek` and `/guildduel low`'s AFK check both use them (same rule as before: history rows, plus current records running to the end of their return day).
+- One unit for the floor: `evaluateRecap` takes a percent (50) like every other reader of `GUILDDUEL_HIT_FLOOR`, and no longer a fraction.
+- "Has damage data" means 10+ rows with `damage > 0` everywhere. The recap used `COUNT(damage)`; this gives the same result today, since no row stores 0.
+- `utils/format.js` `formatDamage` is the bot's damage formatter (the `/member` field, `/guildduel low` and the recap). The stats `.mjs` keeps its own copy, and a parity test in `format.test.js` imports both. The recap's per-hit average now reads `52B` instead of `52.0B`. The recap footer keeps its two-decimal mean on purpose.
+- Real-data check before and after: same recap weeks, same `/guildduel low` flags, same period key.
 
 - `duelWeeks.js` is the only date and AFK module:
   - `guildDuelPeriodKey` becomes `addDays(weekStartOf(isoDate(now)), -7)` (keep its miner-sync note and test)

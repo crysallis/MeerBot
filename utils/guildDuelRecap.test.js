@@ -2,9 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
 const {
-    weekStartOf, formatWeekRange, formatBossWindow, afkMemberIdsForWeek, evaluateRecap,
-    classifyWeek, listRecapWeeks, buildRecapEmbed, recapMessage, isMemberAfkForWeek,
+    formatWeekRange, formatBossWindow, evaluateRecap, classifyWeek, listRecapWeeks, buildRecapEmbed, recapMessage,
 } = require('./guildDuelRecap');
+const { weekStartOf, afkMemberIdsForWeek, isMemberAfkForWeek } = require('./duelWeeks');
 
 function memDb() {
     const h = new Database(':memory:');
@@ -190,14 +190,14 @@ test('the replies for weeks we cannot recap say why, in one plain sentence', () 
 });
 
 test('the floor is the shared setting: a lower floor stops counting a member as using little of their crests', () => {
-    const strict = evaluateRecap(rows, new Set([8]), 0.5);
-    const loose = evaluateRecap(rows, new Set([8]), 0.05);
+    const strict = evaluateRecap(rows, new Set([8]), 50);
+    const loose = evaluateRecap(rows, new Set([8]), 5);
     assert.equal(strict.low.count, 1);
     assert.equal(loose.low.count, 0);
 });
 
 test('the floor defaults to half the mean hit', () => {
-    assert.deepEqual(evaluateRecap(rows, new Set([8])).low, evaluateRecap(rows, new Set([8]), 0.5).low);
+    assert.deepEqual(evaluateRecap(rows, new Set([8])).low, evaluateRecap(rows, new Set([8]), 50).low);
 });
 
 test('crests worth less than one hit do not count as earning and never attacking', () => {
