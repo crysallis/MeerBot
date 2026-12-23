@@ -6,7 +6,7 @@ const MANAGE_SERVER = 32n;
 
 // Commands whose execute() calls enforce(interaction, 'scanUser'): usable only by
 // SCAN_AUTHORIZED_USER, whatever the command_permissions rows say.
-const SCAN_USER_ONLY = new Set(['scan', 'review', 'pearlbazaar']);
+const SCAN_USER_ONLY = new Set(['scan', 'review']);
 
 // '/guildduel add name: crests:' -> 'add'. A second token ending in ':' is an
 // option ('/member name:'), not a subcommand, so that entry is command-wide.

@@ -112,7 +112,7 @@ Done notes:
 - `/warn` keeps its follow-up pages (ephemeral, never auto-deleted, and a warning history can be longer than one message allows); it now takes `chunkLines` and `truncate` from `discordText`.
 - `fitLines` ends with `...and N more` instead of a bare `...`.
 - Side fixes found on the way: the weekly summary showed a power loss as `+0`; newsletter note times were read as local time (SQLite stores them zoneless) and the "since" date sat in the embed title, where `<t:>` does not render; a Feb 29 join date never got a yearly post in a non-leap year (the daily post) and showed as Mar 1 (`/anniversary list`). Two em dashes in posted text (birthday, weekly summary) became `·`.
-- Left alone: `pearlbazaar`'s own chunking, `roster`'s short result embed, `promocodes` (10 rows), and the stats site's chart formatter.
+- Left alone: `pearlbazaar`'s own chunking (the command has since been removed), `roster`'s short result embed, `promocodes` (10 rows), and the stats site's chart formatter.
 
 - `discordText.js`: `chunkLines` (moved from `warningReport.js`), `fitLines`, `truncate`, `plural`, `ts(date, style)`, and `buildPagedEmbeds({title, footer, chunks})`.
 - Replace the raw `.slice(0, 4000)` cuts and add chunking to the unguarded lists (`/guild inactive` first, since it is closest to the limit).
@@ -154,7 +154,7 @@ Done notes:
 ## Phase 7 · Smaller consolidations (B9-B12, B18, B19)
 
 - Make `loadInactiveRows(h, days)` handle-first and shared by `scan.js` and `getMembersEligibleForCheckin`.
-- Add `utils/scraperRunner.js` for `/scan` and `/pearlbazaar`.
+- ~~Add `utils/scraperRunner.js` for `/scan` and `/pearlbazaar`.~~ Dropped 2026-12-23: Pearl Bazaar was removed from both repos, so `/scan` is the only caller.
 - Make guild.js's ranked lists table-driven.
 - `guildRegistry` owns guild and warband helpers plus `parseOverrideRoles`. Delete `SEED_WARBANDS`. Seed guilds from `KNOWN_GUILD_NAMES`.
 - Scheduler:

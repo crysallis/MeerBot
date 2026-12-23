@@ -137,12 +137,6 @@ const COMMANDS = {
             { name: '/note delete id:',      desc: 'Delete a specific note by its ID. Only you see the reply.' },
         ],
     },
-    pearlbazaar: {
-        description: 'Drill-in scan of Pearl Bazaar prices across SA ranks 1-100.',
-        subcommands: [
-            { name: '/pearlbazaar floor:', desc: 'Posts today\'s price + remaining cap for sellers at or above floor (default 800) who still have stock. No guild filter, run manually a few times a quarter. The reply is public.' },
-        ],
-    },
     titles: {
         description: 'Find the easter-eggs forum post(s) explaining how to get a title.',
         subcommands: [
@@ -339,7 +333,6 @@ const SUMMARIES = {
     scan: 'Trigger a guild scan',
     rename: 'Rename a member in the database',
     note: 'Add · view · delete notes on members',
-    pearlbazaar: 'Pearl Bazaar price scan',
     titles: 'Look up a title, get links to the posts explaining it',
     promocodes: 'The last 10 promo codes',
     afkstage: 'Look up an AFK stage, get links to the posts about it',
