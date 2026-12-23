@@ -3,6 +3,7 @@ const db = require('../utils/db');
 const { pickColor } = require('../utils/colors');
 const { enforcePermissions } = require('../utils/permissions');
 const { archiveEnded } = require('../utils/afkHistory');
+const { parseUtcDate } = require('../utils/duelWeeks');
 
 function getMemberByName(name) {
     return db.prepare('SELECT id, ingame_name FROM members WHERE ingame_name LIKE ?').get(name);
@@ -57,7 +58,7 @@ module.exports = {
 
             let returnDate = null;
             if (rawDate) {
-                if (!/^\d{4}-\d{2}-\d{2}$/.test(rawDate) || isNaN(Date.parse(rawDate))) {
+                if (!parseUtcDate(rawDate)) {
                     return interaction.reply({ content: '❌ Return date must be in `YYYY-MM-DD` format (e.g. `2025-06-15`).', flags: MessageFlags.Ephemeral });
                 }
                 returnDate = rawDate;

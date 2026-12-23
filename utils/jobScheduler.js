@@ -5,7 +5,7 @@ const { pickColor } = require('./colors');
 const { logJobRun } = require('./jobLog');
 const botConfig = require('./botConfig');
 const { renderTemplate, shouldFireToday, computeLateness, buildMentions, MAX_LATE_MINUTES } = require('./jobTemplate');
-const { stripVariationSelectors } = require('./handlers/gloryctaReactionGuard');
+const { tallyPollReactions } = require('./glorycta');
 
 const MONTHLY_LAST_DAY = -1;
 
@@ -185,26 +185,16 @@ async function handleGloryctaTally(client, job) {
         const channel = await client.channels.fetch(poll.channel_id);
         const message = await channel.messages.fetch(poll.message_id);
 
-        const reactionA = findPollReaction(message.reactions.cache, poll.emoji_a);
-        const reactionB = findPollReaction(message.reactions.cache, poll.emoji_b);
-        const usersA = reactionA ? [...(await reactionA.users.fetch()).values()].filter(u => !u.bot) : [];
-        const usersB = reactionB ? [...(await reactionB.users.fetch()).values()].filter(u => !u.bot) : [];
-
-        const resolve = discordUser => {
-            const member = db.prepare('SELECT ingame_name FROM members WHERE discord_id = ?').get(discordUser.id);
-            return member ? `${discordUser.tag} (${member.ingame_name})` : discordUser.tag;
-        };
-
-        const linesA = usersA.length ? usersA.map(resolve).map(s => `· ${s}`).join('\n') : '*No votes*';
-        const linesB = usersB.length ? usersB.map(resolve).map(s => `· ${s}`).join('\n') : '*No votes*';
+        const ingameNameFor = discordId => db.prepare('SELECT ingame_name FROM members WHERE discord_id = ?').get(discordId)?.ingame_name ?? null;
+        const [a, b] = await tallyPollReactions(message, [
+            { emoji: poll.emoji_a, label: poll.label_a },
+            { emoji: poll.emoji_b, label: poll.label_b },
+        ], ingameNameFor);
 
         const embed = new EmbedBuilder()
             .setColor(pickColor())
             .setTitle('⚔️ Clash of Glory · Vote Results')
-            .addFields(
-                { name: `${poll.emoji_a} UTC ${poll.label_a} (${usersA.length})`, value: linesA.slice(0, 1024), inline: true },
-                { name: `${poll.emoji_b} UTC ${poll.label_b} (${usersB.length})`, value: linesB.slice(0, 1024), inline: true },
-            );
+            .addFields([a, b].map(r => ({ name: `${r.emoji} UTC ${r.label} (${r.count})`, value: r.lines, inline: true })));
 
         await channel.send({ embeds: [embed] });
         await message.unpin().catch(err => console.error('[Glorycta] Failed to unpin poll message:', err.message));
@@ -219,21 +209,6 @@ async function handleGloryctaTally(client, job) {
         db.deleteGloryctaPoll(poll.id);
         logJobRun(`glorycta_${job.id}`);
     }
-}
-
-// message.reactions.cache is a Map keyed by Discord's canonical emoji.name
-// (see discord.js ReactionManager#_add: `data.emoji.id ?? data.emoji.name`) --
-// an exact-string lookup, not normalized. The EMOJI_POOL in utils/glorycta.js
-// includes VS16-suffixed entries (e.g. '⚔️'), and gloryctaReactionGuard.js
-// already found that a naive === against the DB-stored emoji can mismatch
-// depending on how a given client echoed the variation selector. A cache.get()
-// miss here doesn't throw -- it just returns undefined, which the handler below
-// would silently render as "*No votes*", a quiet undercount rather than a crash.
-// Reusing the same stripVariationSelectors() normalization the guard already
-// verified (collision-free across all 40 EMOJI_POOL entries) avoids that.
-function findPollReaction(reactionsCache, emoji) {
-    const target = stripVariationSelectors(emoji);
-    return reactionsCache.find(r => stripVariationSelectors(r.emoji.name) === target);
 }
 
 async function handleTextJob(client, job) {
@@ -338,4 +313,4 @@ function initJobScheduler(client) {
     console.log('[JobScheduler] Initialized · polling every 30s');
 }
 
-module.exports = { initJobScheduler, computeMonthlyNext, MONTHLY_LAST_DAY, findPollReaction, nextFire, nextDailyAt, nextWeeklyAt, DUE_JOBS_SQL };
+module.exports = { initJobScheduler, computeMonthlyNext, MONTHLY_LAST_DAY, nextFire, nextDailyAt, nextWeeklyAt, DUE_JOBS_SQL };

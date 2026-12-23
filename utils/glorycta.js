@@ -1,3 +1,5 @@
+const { findPollReaction } = require('./emoji');
+
 // Discord's standard emoji set minus flags (regional-indicator pairs, which would
 // dominate the randomness and carry no in-domain meaning here) and skin-tone
 // modifier variants (redundant repeats of the same base emoji). Deliberately NOT
@@ -36,4 +38,20 @@ function nextOccurrenceUtc(hhmm, fromDate = new Date()) {
     return candidate;
 }
 
-module.exports = { pickPollEmoji, nextOccurrenceUtc, EMOJI_POOL };
+// pairs = [{ emoji, label }]; ingameNameFor(discordId) returns the linked in-game name or null.
+async function tallyPollReactions(message, pairs, ingameNameFor) {
+    const results = [];
+    for (const { emoji, label } of pairs) {
+        const reaction = findPollReaction(message.reactions.cache, emoji);
+        const users = reaction ? [...(await reaction.users.fetch()).values()].filter(u => !u.bot) : [];
+        const names = users.map(u => {
+            const ingame = ingameNameFor(u.id);
+            return ingame ? `${u.tag} (${ingame})` : u.tag;
+        });
+        const lines = names.length ? names.map(n => `· ${n}`).join('\n') : '*No votes*';
+        results.push({ emoji, label, count: users.length, lines: lines.slice(0, 1024) });
+    }
+    return results;
+}
+
+module.exports = { pickPollEmoji, nextOccurrenceUtc, tallyPollReactions, EMOJI_POOL };

@@ -3,6 +3,7 @@ const db = require('../utils/db');
 const { milestoneFor } = require('../utils/handlers/anniversaryCheck');
 const { pickColor } = require('../utils/colors');
 const { enforcePermissions } = require('../utils/permissions');
+const { parseUtcDate } = require('../utils/duelWeeks');
 
 /**
  * Returns the next upcoming milestone for a member, or null if first_seen
@@ -180,7 +181,7 @@ module.exports = {
             const memberName = interaction.options.getString('member');
             const dateStr = interaction.options.getString('date');
 
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || isNaN(Date.parse(dateStr))) {
+            if (!parseUtcDate(dateStr)) {
                 return interaction.reply({ content: '❌ Invalid date. Use YYYY-MM-DD format.', flags: MessageFlags.Ephemeral });
             }
 

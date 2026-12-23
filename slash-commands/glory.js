@@ -3,26 +3,13 @@ const { SlashCommandBuilder, EmbedBuilder, MessageFlags, ActionRowBuilder, Butto
 const db = require('../utils/db');
 const { pickColor } = require('../utils/colors');
 const { enforcePermissions } = require('../utils/permissions');
-const { pickPollEmoji, nextOccurrenceUtc } = require('../utils/glorycta');
+const { pickPollEmoji, nextOccurrenceUtc, tallyPollReactions } = require('../utils/glorycta');
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const CONFIRM_EMOJI = ['✅', '❌', '🤔'];
 const MESSAGE_LINK_RE = /channels\/\d+\/(\d+)\/(\d+)$/;
 
-async function tallyReactions(message, pairs) {
-    const results = [];
-    for (const { emoji, label } of pairs) {
-        const reaction = message.reactions.cache.get(emoji);
-        const users = reaction ? [...(await reaction.users.fetch()).values()].filter(u => !u.bot) : [];
-        const resolve = discordUser => {
-            const member = db.prepare('SELECT ingame_name FROM members WHERE discord_id = ?').get(discordUser.id);
-            return member ? `${discordUser.tag} (${member.ingame_name})` : discordUser.tag;
-        };
-        const lines = users.length ? users.map(resolve).map(s => `· ${s}`).join('\n') : '*No votes*';
-        results.push({ emoji, label, count: users.length, lines: lines.slice(0, 1024) });
-    }
-    return results;
-}
+const ingameNameFor = discordId => db.prepare('SELECT ingame_name FROM members WHERE discord_id = ?').get(discordId)?.ingame_name ?? null;
 
 async function executeCta(interaction) {
     if (!(await enforcePermissions(interaction, 'glory', 'cta'))) return;
@@ -203,7 +190,7 @@ async function executeCount(interaction) {
     ];
     if (poll.emoji_c) pairs.push({ emoji: poll.emoji_c, label: poll.label_c });
 
-    const results = await tallyReactions(message, pairs);
+    const results = await tallyPollReactions(message, pairs, ingameNameFor);
 
     const embed = new EmbedBuilder()
         .setColor(pickColor())

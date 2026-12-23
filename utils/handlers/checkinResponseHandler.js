@@ -3,7 +3,7 @@ const db = require('../db');
 const botConfig = require('../botConfig');
 const { pickColor } = require('../colors');
 const { CHECKIN_REACTIONS } = require('../checkinContent');
-const { stripVariationSelectors } = require('./gloryctaReactionGuard');
+const { stripVariationSelectors } = require('../emoji');
 
 const CONFIRMATION_TEXT = "Thanks, got it! Passed that along to the team.";
 

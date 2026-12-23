@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { pickPollEmoji, nextOccurrenceUtc, EMOJI_POOL } = require('./glorycta');
+const { pickPollEmoji, nextOccurrenceUtc, tallyPollReactions, EMOJI_POOL } = require('./glorycta');
 
 test('EMOJI_POOL has no flag emoji (regional indicator pairs)', () => {
   // Flags are built from two regional-indicator code points (U+1F1E6-U+1F1FF).
@@ -62,4 +62,38 @@ test('nextOccurrenceUtc: two options can land on different calendar dates indepe
   const late  = nextOccurrenceUtc('20:00', from); // still ahead -> today
   assert.equal(early.toISOString(), '2026-08-13T06:00:00.000Z');
   assert.equal(late.toISOString(), '2026-08-12T20:00:00.000Z');
+});
+
+function fakeMessage(reactions) {
+  const entries = reactions.map(({ name, users }) => [name, {
+    emoji: { name },
+    users: { fetch: async () => new Map(users.map(u => [u.id, u])) },
+  }]);
+  const cache = new Map(entries);
+  cache.find = fn => [...cache.values()].find(fn);
+  return { reactions: { cache } };
+}
+
+test('tallyPollReactions counts a reaction whose variation selector differs from the stored emoji', async () => {
+  const message = fakeMessage([{ name: '⚔', users: [{ id: '1', tag: 'ana', bot: false }] }]);
+  const [r] = await tallyPollReactions(message, [{ emoji: '⚔️', label: '06:00' }], () => null);
+  assert.equal(r.count, 1);
+  assert.equal(r.lines, '· ana');
+});
+
+test('tallyPollReactions drops bots, adds linked in-game names, and reports no votes for a missing emoji', async () => {
+  const message = fakeMessage([{ name: '🐢', users: [
+    { id: '1', tag: 'ana', bot: false },
+    { id: '2', tag: 'bob', bot: false },
+    { id: '3', tag: 'MeerBot', bot: true },
+  ] }]);
+  const names = { 1: 'AnaInGame' };
+  const [turtle, rocket] = await tallyPollReactions(message, [
+    { emoji: '🐢', label: 'A' },
+    { emoji: '🚀', label: 'B' },
+  ], id => names[id] ?? null);
+  assert.equal(turtle.count, 2);
+  assert.equal(turtle.lines, '· ana (AnaInGame)\n· bob');
+  assert.equal(rocket.count, 0);
+  assert.equal(rocket.lines, '*No votes*');
 });

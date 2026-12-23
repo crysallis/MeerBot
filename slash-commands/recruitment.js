@@ -84,6 +84,12 @@ function normalizeDate(input) {
     return null;
 }
 
+// Deleting the job cascades to its recruitment_followups row.
+const removeProspect = db.transaction(id => {
+    db.prepare('DELETE FROM scheduled_jobs WHERE id IN (SELECT job_id FROM recruitment_followups WHERE recruitment_id = ?)').run(id);
+    db.prepare('DELETE FROM recruitment WHERE id = ?').run(id);
+});
+
 module.exports = {
     async autocomplete(interaction) {
         const focused = interaction.options.getFocused(true);
@@ -181,7 +187,8 @@ module.exports = {
             `).run(name, power, serverId, dr, supArena, lab, dual, interest, response, status, contacted, interaction.user.id, now);
 
             const channelId = botConfig.get('RECRUITMENT_REMINDER_CHANNEL_ID');
-            if (channelId && status === 'scouting') {
+            const followup = Boolean(channelId) && status === 'scouting';
+            if (followup) {
                 const fireAt = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
                 const sj = db.prepare(
                     "INSERT INTO scheduled_jobs (type, fire_at, recurrence, created_at) VALUES ('recruitment_followup', ?, null, ?)"
@@ -192,7 +199,7 @@ module.exports = {
             }
 
             return interaction.reply({
-                content: `${STATUS_EMOJI[status]} **${name}** added to prospects.${channelId ? ' 2-day follow-up reminder scheduled.' : ''}`,
+                content: `${STATUS_EMOJI[status]} **${name}** added to prospects.${followup ? ' 2-day follow-up reminder scheduled.' : ''}`,
                 flags: MessageFlags.Ephemeral,
             });
         }
@@ -210,6 +217,7 @@ module.exports = {
 
             let query = `
                 SELECT r.id, r.name, r.power, r.interest, r.response, r.status, r.contacted_at,
+                       r.dr_rank, r.sup_arena_rank, r.lab_rank, r.dual_rank,
                        als.server_number
                 FROM recruitment r
                 LEFT JOIN ally_servers als ON als.id = r.server_id
@@ -343,8 +351,10 @@ module.exports = {
             const name = interaction.options.getString('name').trim();
             const existing = db.prepare('SELECT id FROM recruitment WHERE name = ?').get(name);
             if (!existing) return interaction.reply({ content: `Prospect **${name}** not found.`, flags: MessageFlags.Ephemeral });
-            db.prepare('DELETE FROM recruitment WHERE id = ?').run(existing.id);
+            removeProspect(existing.id);
             return interaction.reply({ content: `🗑️ **${name}** removed from prospects.`, flags: MessageFlags.Ephemeral });
         }
     },
 };
+
+module.exports.removeProspect = removeProspect;

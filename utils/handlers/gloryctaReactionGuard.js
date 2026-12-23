@@ -1,5 +1,6 @@
 // utils/handlers/gloryctaReactionGuard.js
 const db = require('../db');
+const { stripVariationSelectors } = require('../emoji');
 
 // Discord's gateway is not guaranteed to echo variation selectors (VS15/VS16, U+FE0E/U+FE0F)
 // consistently -- different clients encode reactions on emoji like '⚔️' (U+2694 U+FE0F) with
@@ -16,9 +17,6 @@ const db = require('../db');
 // against custom vs. standard emoji. It doesn't touch string equality and doesn't apply here:
 // glorycta's EMOJI_POOL is standard unicode emoji only (no custom guild emoji, no `id`), so the
 // risk in this handler is VS16 normalization, not custom-emoji dispatch.
-function stripVariationSelectors(str) {
-    return typeof str === 'string' ? str.replace(/[︎️]/g, '') : str;
-}
 
 // Enforces that only a glory post's own valid emoji (2 for a cta poll, 3 for a
 // confirm post -- emoji_c is NULL for cta rows, so filtering it out below is a
@@ -78,4 +76,4 @@ async function handleGloryctaReactionGuard(reaction, user, client) {
     }
 }
 
-module.exports = { handleGloryctaReactionGuard, stripVariationSelectors };
+module.exports = { handleGloryctaReactionGuard };

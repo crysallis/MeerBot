@@ -2,7 +2,8 @@ require('dotenv').config();
 const test = require('node:test');
 const assert = require('node:assert');
 const { Collection } = require('@discordjs/collection');
-const { handleGloryctaReactionGuard, stripVariationSelectors } = require('./gloryctaReactionGuard');
+const { handleGloryctaReactionGuard } = require('./gloryctaReactionGuard');
+const { stripVariationSelectors } = require('../emoji');
 const db = require('../db');
 
 function makeStubReaction({ messageId, emojiName, partial = false }) {
