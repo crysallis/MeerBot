@@ -2,6 +2,7 @@ const { EmbedBuilder } = require('discord.js');
 const botConfig = require('../botConfig');
 const { pickColor } = require('../colors');
 const { findMemberByDiscordId } = require('../members');
+const { ts } = require('../discordText');
 
 function roleNames(member) {
     if (member.partial) return null;
@@ -33,7 +34,7 @@ function buildLeaveEmbed(row, member) {
         { name: 'Warband', value: row.warband_name || '·', inline: true },
         {
             name: 'Joined server',
-            value: member.joinedTimestamp ? `<t:${Math.floor(member.joinedTimestamp / 1000)}:D>` : '·',
+            value: member.joinedTimestamp ? ts(member.joinedTimestamp, 'D') : '·',
             inline: true,
         },
         { name: 'First seen in game', value: row.first_seen ? String(row.first_seen).slice(0, 10) : '·', inline: true },

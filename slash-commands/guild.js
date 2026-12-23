@@ -4,12 +4,11 @@ const { pickColor } = require('../utils/colors');
 const { enforcePermissions } = require('../utils/permissions');
 const { createChartUrl } = require('../utils/quickchart');
 const { respondFiltered } = require('../utils/autocomplete');
+const { buildPagedEmbeds } = require('../utils/discordText');
 
-function fmtPower(val) {
-    if (!val) return '0';
-    if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1)}M`;
-    return `${(val / 1_000).toFixed(0)}K`;
-}
+const format = require('../utils/format');
+const { signedPower } = format;
+const fmtPower = val => format.fmtPower(val, '0');
 
 function getLatestSnapshot() {
     return db.prepare('SELECT id, scraped_at, member_count FROM snapshots ORDER BY id DESC LIMIT 1').get();
@@ -185,13 +184,7 @@ async function handlePower(interaction, snapshot) {
         `\`${String(i + 1).padStart(2)}.\` **${r.name}**${badge(r.member_id, newIds, afkIds)} · ${fmtPower(r.combat_power_value)}`
     );
 
-    await interaction.reply({ embeds: [
-        new EmbedBuilder()
-            .setTitle(`⚔️ ${scope}Power Rankings`)
-            .setDescription(lines.join('\n'))
-            .setFooter({ text: snapshotDate(snapshot) })
-            .setColor(pickColor()),
-    ]});
+    await interaction.reply({ embeds: buildPagedEmbeds({ title: `⚔️ ${scope}Power Rankings`, lines, footer: snapshotDate(snapshot) }) });
 }
 
 async function handleTop(interaction, snapshot) {
@@ -214,13 +207,7 @@ async function handleTop(interaction, snapshot) {
         `\`${String(i + 1).padStart(2)}.\` **${r.name}**${badge(r.member_id, newIds, afkIds)} · ${fmtPower(r.combat_power_value)}`
     );
 
-    await interaction.reply({ embeds: [
-        new EmbedBuilder()
-            .setTitle(`⚔️ ${scope}Top ${n} by Power`)
-            .setDescription(lines.join('\n'))
-            .setFooter({ text: snapshotDate(snapshot) })
-            .setColor(pickColor()),
-    ]});
+    await interaction.reply({ embeds: buildPagedEmbeds({ title: `⚔️ ${scope}Top ${n} by Power`, lines, footer: snapshotDate(snapshot) }) });
 }
 
 async function handleInactive(interaction, snapshot) {
@@ -241,13 +228,7 @@ async function handleInactive(interaction, snapshot) {
         `\`${String(i + 1).padStart(2)}.\` **${r.name}**${badge(r.member_id, newIds, afkIds)} · ${r.last_active || 'unknown'} · ${r.activeness} act`
     );
 
-    await interaction.reply({ embeds: [
-        new EmbedBuilder()
-            .setTitle(`💤 ${scope}Inactivity`)
-            .setDescription(lines.join('\n'))
-            .setFooter({ text: snapshotDate(snapshot) })
-            .setColor(pickColor()),
-    ]});
+    await interaction.reply({ embeds: buildPagedEmbeds({ title: `💤 ${scope}Inactivity`, lines, footer: snapshotDate(snapshot) }) });
 }
 
 async function handleActiveness(interaction, snapshot) {
@@ -268,13 +249,7 @@ async function handleActiveness(interaction, snapshot) {
         `\`${String(i + 1).padStart(2)}.\` **${r.name}**${badge(r.member_id, newIds, afkIds)} · ${r.activeness} act · ${r.last_active || 'unknown'}`
     );
 
-    await interaction.reply({ embeds: [
-        new EmbedBuilder()
-            .setTitle(`📊 ${scope}Activeness`)
-            .setDescription(lines.join('\n'))
-            .setFooter({ text: snapshotDate(snapshot) })
-            .setColor(pickColor()),
-    ]});
+    await interaction.reply({ embeds: buildPagedEmbeds({ title: `📊 ${scope}Activeness`, lines, footer: snapshotDate(snapshot) }) });
 }
 
 async function handleGrowth(interaction, snapshot) {
@@ -309,7 +284,7 @@ async function handleGrowth(interaction, snapshot) {
 
     rows.forEach((r, i) => {
         const g = r.growth || 0;
-        const growthStr = g > 0 ? `+${fmtPower(g)}` : g < 0 ? `-${fmtPower(Math.abs(g))}` : '+0';
+        const growthStr = signedPower(g);
         embed.addFields({
             name: `${medals[i]} ${r.name}`,
             value: `${fmtPower(r.prev_power)} → **${fmtPower(r.current_power)}** (${growthStr})`,
@@ -358,23 +333,6 @@ function getMemberSeasonGrowth(seasonId, toNow) {
     `).all(...params).filter(r => r.start_power != null && r.end_power != null);
 }
 
-// Discord embed descriptions cap at 4096 chars, and the combined char count
-// across ALL embeds in one message caps at 6000 -- a full active-roster
-// growth list easily exceeds either as the guild grows. A length-based chunk
-// boundary got close enough to 4096 on its own that something (embed
-// overhead, or the 6000 combined-message cap) still broke live, so chunk by
-// a flat member count instead -- simpler and leaves comfortable headroom.
-const MEMBERS_PER_EMBED = 50;
-const MAX_EMBEDS_PER_MESSAGE = 10;
-
-function chunkLinesIntoDescriptions(lines) {
-    const chunks = [];
-    for (let i = 0; i < lines.length; i += MEMBERS_PER_EMBED) {
-        chunks.push(lines.slice(i, i + MEMBERS_PER_EMBED).join('\n'));
-    }
-    return chunks;
-}
-
 async function handleSeasonGrowth(interaction, toNow) {
     const seasonName = interaction.options.getString('season');
     const season = db.prepare('SELECT id, name FROM ally_seasons WHERE name = ?').get(seasonName);
@@ -391,7 +349,7 @@ async function handleSeasonGrowth(interaction, toNow) {
 
     const lines = rows.map((r, i) => {
         const g = r.end_power - r.start_power;
-        const growthStr = g > 0 ? `+${fmtPower(g)}` : g < 0 ? `-${fmtPower(Math.abs(g))}` : '+0';
+        const growthStr = signedPower(g);
         return `\`${String(i + 1).padStart(2)}.\` **${r.name}** · ${fmtPower(r.start_power)} → **${fmtPower(r.end_power)}** (${growthStr})`;
     });
 
@@ -399,18 +357,7 @@ async function handleSeasonGrowth(interaction, toNow) {
         ? `📈 ${season.name} · Growth (start → now) (time in guild only)`
         : `📈 ${season.name} · Growth (start → end) (time in guild only)`;
 
-    const descriptions = chunkLinesIntoDescriptions(lines).slice(0, MAX_EMBEDS_PER_MESSAGE);
-    const embeds = descriptions.map((desc, i) => {
-        const embed = new EmbedBuilder().setDescription(desc).setColor(pickColor());
-        if (i === 0) {
-            embed.setTitle(title);
-        } else {
-            embed.setAuthor({ name: `Page ${i + 1}/${descriptions.length}` });
-        }
-        return embed;
-    });
-
-    await interaction.reply({ embeds });
+    await interaction.reply({ embeds: buildPagedEmbeds({ title, lines }) });
 }
 
 async function handleStatus(interaction, snapshot) {
@@ -477,13 +424,7 @@ async function handleNoGrowth(interaction, snapshot) {
         `\`${String(i + 1).padStart(2)}.\` **${r.name}**${badge(r.member_id, newIds, afkIds)} · ${fmtPower(r.current_power)}`
     );
 
-    await interaction.reply({ embeds: [
-        new EmbedBuilder()
-            .setTitle(`📉 ${scope}No Power Growth`)
-            .setDescription(lines.join('\n'))
-            .setFooter({ text: 'Compared to previous snapshot' })
-            .setColor(pickColor()),
-    ]});
+    await interaction.reply({ embeds: buildPagedEmbeds({ title: `📉 ${scope}No Power Growth`, lines, footer: 'Compared to previous snapshot' }) });
 }
 
 const CHART_COLORS = [
@@ -597,13 +538,7 @@ async function handleNewcomers(interaction, snapshot) {
     const scope = warband ? `${warband} · ` : '';
     const lines = rows.map(r => `• **${r.name}** · ${r.combat_power} | ${r.activeness} act`);
 
-    await interaction.reply({ embeds: [
-        new EmbedBuilder()
-            .setTitle(`🆕 ${scope}New Members`)
-            .setDescription(lines.join('\n'))
-            .setFooter({ text: snapshotDate(snapshot) })
-            .setColor(pickColor()),
-    ]});
+    await interaction.reply({ embeds: buildPagedEmbeds({ title: `🆕 ${scope}New Members`, lines, footer: snapshotDate(snapshot) }) });
 }
 
 async function handleUnlinked(interaction) {
@@ -619,13 +554,7 @@ async function handleUnlinked(interaction) {
 
     const lines = rows.map((r, i) => `\`${String(i + 1).padStart(2)}.\` **${r.ingame_name}**`);
 
-    await interaction.reply({ embeds: [
-        new EmbedBuilder()
-            .setTitle(`🔗 Unlinked Members (${rows.length})`)
-            .setDescription(lines.join('\n'))
-            .setFooter({ text: 'Use /link to connect a Discord account' })
-            .setColor(pickColor()),
-    ]});
+    await interaction.reply({ embeds: buildPagedEmbeds({ title: `🔗 Unlinked Members (${rows.length})`, lines, footer: 'Use /link to connect a Discord account' }) });
 }
 
 async function handleWarbands(interaction, snapshot) {

@@ -4,38 +4,12 @@ const db = require('../db');
 const { logJobRun } = require('../jobLog');
 const botConfig = require('../botConfig');
 const { pickColor } = require('../colors');
+const { milestoneFor } = require('../anniversaryMath');
 
 const OG_ROLE_ID = '1502845579661672478';
 const OG_THRESHOLD_YEARS = 2;
 const anthropic = new Anthropic();
 
-function isNMonthsLater(from, today, n) {
-    const targetMonth = (from.getUTCMonth() + n) % 12;
-    const targetYear = from.getUTCFullYear() + Math.floor((from.getUTCMonth() + n) / 12);
-    const lastDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
-    const targetDay = Math.min(from.getUTCDate(), lastDay);
-
-    return today.getUTCFullYear() === targetYear
-        && today.getUTCMonth() === targetMonth
-        && today.getUTCDate() === targetDay;
-}
-
-function milestoneFor(firstSeenIso, today) {
-    const from = new Date(firstSeenIso);
-    if (isNaN(from)) return null;
-
-    if (isNMonthsLater(from, today, 1)) return '1 month';
-    if (isNMonthsLater(from, today, 3)) return '3 months';
-    if (isNMonthsLater(from, today, 6)) return '6 months';
-
-    if (today.getUTCMonth() === from.getUTCMonth()
-        && today.getUTCDate() === from.getUTCDate()
-        && today.getUTCFullYear() > from.getUTCFullYear()) {
-        const years = today.getUTCFullYear() - from.getUTCFullYear();
-        return `${years} year${years === 1 ? '' : 's'}`;
-    }
-    return null;
-}
 
 async function grantOgRole(client, discordId, ingameName) {
     try {

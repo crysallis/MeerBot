@@ -1,44 +1,11 @@
-const { SlashCommandBuilder, EmbedBuilder, MessageFlags } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const db = require('../utils/db');
-const { milestoneFor } = require('../utils/handlers/anniversaryCheck');
-const { pickColor } = require('../utils/colors');
+const { milestoneFor, nextAnniversary } = require('../utils/anniversaryMath');
 const { enforcePermissions } = require('../utils/permissions');
 const { parseUtcDate } = require('../utils/duelWeeks');
 const { findMemberByName, memberNames } = require('../utils/members');
 const { respondFiltered } = require('../utils/autocomplete');
-
-/**
- * Returns the next upcoming milestone for a member, or null if first_seen
- * is invalid. Considers 1/3/6 month milestones (only if still in the future)
- * and the next yearly anniversary, picking whichever comes soonest.
- */
-function nextAnniversary(firstSeenIso, fromDate) {
-    const from = new Date(firstSeenIso);
-    if (isNaN(from)) return null;
-
-    const candidates = [];
-
-    for (const months of [1, 3, 6]) {
-        const targetMonth = (from.getUTCMonth() + months) % 12;
-        const targetYear = from.getUTCFullYear() + Math.floor((from.getUTCMonth() + months) / 12);
-        const lastDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
-        const targetDay = Math.min(from.getUTCDate(), lastDay);
-        const date = new Date(Date.UTC(targetYear, targetMonth, targetDay));
-        if (date >= fromDate) candidates.push({ date, label: `${months} month${months > 1 ? 's' : ''}` });
-    }
-
-    for (let yearsAhead = 1; yearsAhead <= 100; yearsAhead++) {
-        const targetYear = from.getUTCFullYear() + yearsAhead;
-        const date = new Date(Date.UTC(targetYear, from.getUTCMonth(), from.getUTCDate()));
-        if (date >= fromDate) {
-            candidates.push({ date, label: `${yearsAhead} year${yearsAhead > 1 ? 's' : ''}` });
-            break;
-        }
-    }
-
-    candidates.sort((a, b) => a.date - b.date);
-    return candidates[0] || null;
-}
+const { buildPagedEmbeds } = require('../utils/discordText');
 
 function findMatches(today) {
     const members = db.prepare(`
@@ -131,12 +98,7 @@ module.exports = {
             });
 
             return interaction.reply({
-                embeds: [
-                    new EmbedBuilder()
-                        .setTitle(`📆 Next ${top.length} Anniversaries`)
-                        .setDescription(lines.join('\n'))
-                        .setColor(pickColor()),
-                ],
+                embeds: buildPagedEmbeds({ title: `📆 Next ${top.length} Anniversaries`, lines }),
                 flags: MessageFlags.Ephemeral,
             });
         }
@@ -164,12 +126,7 @@ module.exports = {
             const lines = found.map(m => `**${m.date}** · ${m.ingame_name} · ${m.label}`);
 
             return interaction.reply({
-                embeds: [
-                    new EmbedBuilder()
-                        .setTitle(`📆 Upcoming Anniversaries · next ${days} days`)
-                        .setDescription(lines.join('\n'))
-                        .setColor(pickColor()),
-                ],
+                embeds: buildPagedEmbeds({ title: `📆 Upcoming Anniversaries · next ${days} days`, lines }),
                 flags: MessageFlags.Ephemeral,
             });
         }

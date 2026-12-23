@@ -104,7 +104,15 @@ Done notes:
 - Convert every command's lookup and autocomplete to these. Decide one deliberate source per command (`ingame_name`, not snapshot `ms.name`, which fixes A14).
 - Add `db.renameMember(id, newName, source)` in a transaction, used by `/rename`, the admin panel and `mergeMembers`. Decide one link rule (UPSERT vs refuse).
 
-## Phase 4 · `utils/discordText.js` + `utils/format.js` (B2, B6, B7)
+## Phase 4 · `utils/discordText.js` + `utils/format.js` (B2, B6, B7) (DONE 2026-12-23)
+
+Done notes:
+
+- `buildPagedEmbeds` keeps everything in ONE message (several embeds, under the 6000-char total) rather than follow-ups, because command auto-delete only removes the first reply. Past the budget it ends with `...and N more`. Real data: `/guild inactive` is about 3,750 chars for 94 members, so it still fits in one embed today.
+- `/warn` keeps its follow-up pages (ephemeral, never auto-deleted, and a warning history can be longer than one message allows); it now takes `chunkLines` and `truncate` from `discordText`.
+- `fitLines` ends with `...and N more` instead of a bare `...`.
+- Side fixes found on the way: the weekly summary showed a power loss as `+0`; newsletter note times were read as local time (SQLite stores them zoneless) and the "since" date sat in the embed title, where `<t:>` does not render; a Feb 29 join date never got a yearly post in a non-leap year (the daily post) and showed as Mar 1 (`/anniversary list`). Two em dashes in posted text (birthday, weekly summary) became `·`.
+- Left alone: `pearlbazaar`'s own chunking, `roster`'s short result embed, `promocodes` (10 rows), and the stats site's chart formatter.
 
 - `discordText.js`: `chunkLines` (moved from `warningReport.js`), `fitLines`, `truncate`, `plural`, `ts(date, style)`, and `buildPagedEmbeds({title, footer, chunks})`.
 - Replace the raw `.slice(0, 4000)` cuts and add chunking to the unguarded lists (`/guild inactive` first, since it is closest to the limit).

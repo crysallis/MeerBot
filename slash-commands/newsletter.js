@@ -1,8 +1,9 @@
-const { SlashCommandBuilder, EmbedBuilder, AttachmentBuilder, MessageFlags } = require('discord.js');
+const { SlashCommandBuilder, AttachmentBuilder, MessageFlags } = require('discord.js');
 const Anthropic = require('@anthropic-ai/sdk');
 const db = require('../utils/db');
-const { pickColor } = require('../utils/colors');
 const { enforcePermissions } = require('../utils/permissions');
+const { milestoneFor } = require('../utils/anniversaryMath');
+const { buildPagedEmbeds, ts } = require('../utils/discordText');
 
 const NEWSLETTER_CHANNEL_ID = process.env.NEWSLETTER_CHANNEL_ID || '1303788137876684931';
 
@@ -13,30 +14,6 @@ function lastNewsletterDate() {
     return row?.d ?? '1970-01-01T00:00:00.000Z';
 }
 
-function isNMonthsLater(from, today, n) {
-    const targetMonth = (from.getUTCMonth() + n) % 12;
-    const targetYear = from.getUTCFullYear() + Math.floor((from.getUTCMonth() + n) / 12);
-    const lastDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
-    const targetDay = Math.min(from.getUTCDate(), lastDay);
-    return today.getUTCFullYear() === targetYear
-        && today.getUTCMonth() === targetMonth
-        && today.getUTCDate() === targetDay;
-}
-
-function milestoneFor(firstSeenIso, today) {
-    const from = new Date(firstSeenIso);
-    if (isNaN(from)) return null;
-    if (isNMonthsLater(from, today, 1)) return '1 month';
-    if (isNMonthsLater(from, today, 3)) return '3 months';
-    if (isNMonthsLater(from, today, 6)) return '6 months';
-    if (today.getUTCMonth() === from.getUTCMonth()
-        && today.getUTCDate() === from.getUTCDate()
-        && today.getUTCFullYear() > from.getUTCFullYear()) {
-        const years = today.getUTCFullYear() - from.getUTCFullYear();
-        return `${years} year${years === 1 ? '' : 's'}`;
-    }
-    return null;
-}
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -127,19 +104,11 @@ async function handleNoteList(interaction) {
         return interaction.reply({ content: 'No notes yet since the last newsletter.', flags: MessageFlags.Ephemeral });
     }
 
-    const lines = notes.map(n =>
-        `\`#${n.id}\` [${n.category}] **${n.note_text}** · <t:${Math.floor(new Date(n.created_at).getTime() / 1000)}:R>`
-    );
-
-    const sinceLabel = since === '1970-01-01T00:00:00.000Z' ? 'all time' : `<t:${Math.floor(new Date(since).getTime() / 1000)}:D>`;
+    const lines = notes.map(n => `\`#${n.id}\` [${n.category}] **${n.note_text}** · ${ts(n.created_at, 'R')}`);
+    const sinceLabel = since === '1970-01-01T00:00:00.000Z' ? 'all time' : ts(since, 'D');
 
     await interaction.reply({
-        embeds: [
-            new EmbedBuilder()
-                .setTitle(`📝 Newsletter Notes (since ${sinceLabel})`)
-                .setDescription(lines.join('\n'))
-                .setColor(pickColor()),
-        ],
+        embeds: buildPagedEmbeds({ title: '📝 Newsletter Notes', header: `Since ${sinceLabel}`, lines }),
         flags: MessageFlags.Ephemeral,
     });
 }

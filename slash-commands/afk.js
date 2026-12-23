@@ -1,12 +1,12 @@
-const { SlashCommandBuilder, EmbedBuilder, MessageFlags } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const db = require('../utils/db');
-const { pickColor } = require('../utils/colors');
 const { enforcePermissions } = require('../utils/permissions');
 const { archiveEnded } = require('../utils/afkHistory');
 const { parseUtcDate } = require('../utils/duelWeeks');
 
 const { findMemberByName, memberNames } = require('../utils/members');
 const { respondFiltered } = require('../utils/autocomplete');
+const { buildPagedEmbeds } = require('../utils/discordText');
 
 const getMemberByName = name => findMemberByName(db, name);
 
@@ -108,12 +108,7 @@ module.exports = {
                 return line;
             });
 
-            return interaction.reply({ embeds: [
-                new EmbedBuilder()
-                    .setTitle('✈️ AFK Members')
-                    .setDescription(lines.join('\n'))
-                    .setColor(pickColor()),
-            ], flags: MessageFlags.Ephemeral });
+            return interaction.reply({ embeds: buildPagedEmbeds({ title: '✈️ AFK Members', lines }), flags: MessageFlags.Ephemeral });
         }
     },
 };

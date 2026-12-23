@@ -3,9 +3,7 @@ function formatB(damage) {
 	return `${(damage / 1e9).toFixed(1)}B`;
 }
 
-function plural(n, word) {
-	return `${n} ${word}${n === 1 ? '' : 's'}`;
-}
+const { plural } = require('./discordText');
 
 // What a flagged member's damage looks like next to the guild: share of crests spent (damage per
 // crest earned against the guild mean hit), then whether that reaches the configured floor.

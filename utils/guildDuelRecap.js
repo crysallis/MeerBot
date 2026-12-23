@@ -109,9 +109,7 @@ function fmtB(damage) {
     return `${Math.round(damage / 1e9).toLocaleString('en-US')}B`;
 }
 
-function plural(n, word) {
-    return `${n} ${word}${n === 1 ? '' : 's'}`;
-}
+const { plural } = require('./discordText');
 
 function groupLine(group) {
     if (group.count === 0) return 'None';

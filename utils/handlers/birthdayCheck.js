@@ -5,6 +5,7 @@ const db = require('../db');
 const { pickColor } = require('../colors');
 const { logJobRun } = require('../jobLog');
 const botConfig = require('../botConfig');
+const { fmtPower, signedPower } = require('../format');
 
 const WISHES_PATH = path.join(__dirname, '../../data/birthday-wishes.json');
 
@@ -17,13 +18,6 @@ function randomWish() {
     }
 }
 
-function fmtPower(val) {
-    if (!val) return null;
-    const sign = val < 0 ? '-' : '';
-    const abs = Math.abs(val);
-    if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(1)}M`;
-    return `${sign}${(abs / 1_000).toFixed(0)}K`;
-}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -70,7 +64,7 @@ function buildBirthdayEmbed(userId, username, month, day) {
     const description = [
         `✨ **${randomWish()}** ✨`,
         ``,
-        `Today we celebrate one of our own — <@${userId}>!`,
+        `Today we celebrate one of our own · <@${userId}>!`,
         `The whole guild is cheering you on! 🥳🎉🎈`,
     ].join('\n');
 
@@ -94,7 +88,7 @@ function buildBirthdayEmbed(userId, username, month, day) {
                 if (prevPower) {
                     const growth = guildMember.combat_power_value - prevPower;
                     if (growth !== 0) {
-                        powerStr += `\n${growth > 0 ? '+' : ''}${fmtPower(growth)} since last birthday`;
+                        powerStr += `\n${signedPower(growth)} since last birthday`;
                     }
                 }
             }
@@ -144,5 +138,4 @@ module.exports = async function handleBirthdayCheck(client, job) {
 
 module.exports.buildBirthdayEmbed = buildBirthdayEmbed;
 module.exports.checkBirthdays = checkBirthdays;
-module.exports.fmtPower = fmtPower;
 module.exports.lastYearWindow = lastYearWindow;

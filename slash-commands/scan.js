@@ -6,6 +6,7 @@ const { enforce, enforcePermissions } = require("../utils/permissions");
 const botConfig = require("../utils/botConfig");
 const { CHECKIN_MESSAGE, CHECKIN_REACTIONS } = require("../utils/checkinContent");
 const warnings = require("../utils/warnings");
+const { buildPagedEmbeds, plural } = require("../utils/discordText");
 
 const PYTHON = process.env.SCRAPER_PYTHON || "python";
 const SCRAPER = process.env.SCRAPER_SCRIPT;
@@ -88,13 +89,11 @@ async function postInactivityAlert(client) {
 	if (!channel) return;
 
 	await channel.send({
-		embeds: [
-			new EmbedBuilder()
-				.setTitle(`⚠️ ${inactive.length} member${inactive.length === 1 ? "" : "s"} inactive ${INACTIVITY_DAYS}+ days`)
-				.setDescription(lines.join("\n"))
-				.setColor(pickColor())
-				.setFooter({ text: "AF AFK members are excluded · see a guild leader to set an /afk exemption" }),
-		],
+		embeds: buildPagedEmbeds({
+			title: `⚠️ ${plural(inactive.length, "member")} inactive ${INACTIVITY_DAYS}+ days`,
+			lines,
+			footer: "AF AFK members are excluded · see a guild leader to set an /afk exemption",
+		}),
 	});
 }
 

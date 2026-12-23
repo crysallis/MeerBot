@@ -6,14 +6,7 @@ const { eventDates, participantsFor, nonParticipantsFor, memberLine } = require(
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-function fitLines(lines, limit) {
-	let out = "";
-	for (const line of lines) {
-		if (out.length + line.length + 1 > limit) return `${out}\n...`;
-		out += (out ? "\n" : "") + line;
-	}
-	return out;
-}
+const { fitLines } = require("../utils/discordText");
 
 module.exports = {
 	data: new SlashCommandBuilder()

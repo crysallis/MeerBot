@@ -9,11 +9,7 @@ const { createChartUrl } = require('../utils/quickchart');
 const { findMemberByName, findMemberByDiscordId, memberNames } = require('../utils/members');
 const { respondFiltered } = require('../utils/autocomplete');
 
-function fmtPower(val) {
-    if (!val) return '·';
-    if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1)}M`;
-    return `${(val / 1_000).toFixed(0)}K`;
-}
+const { fmtPower } = require('../utils/format');
 
 module.exports = {
     data: new SlashCommandBuilder()

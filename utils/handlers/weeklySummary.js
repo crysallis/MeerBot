@@ -4,16 +4,12 @@ const { logJobRun } = require('../jobLog');
 const botConfig = require('../botConfig');
 const { pickColor } = require('../colors');
 
-function fmtPower(val) {
-    if (!val) return '—';
-    if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1)}M`;
-    return `${(val / 1_000).toFixed(0)}K`;
-}
+const { fmtPower, signedPower } = require('../format');
 
 function buildLines(rows) {
     return rows.map((r, i) => {
         const g = r.growth || 0;
-        const growthStr = g > 0 ? `+${fmtPower(g)}` : '+0';
+        const growthStr = signedPower(g);
         return `${String(i + 1).padStart(2)}. ${r.name.padEnd(20)} ${fmtPower(r.combat_power_value).padStart(7)}  ${growthStr.padStart(7)}  ${String(r.activeness).padStart(4)}`;
     });
 }
@@ -65,7 +61,7 @@ async function postWeeklySummary(client, channelId) {
         const color = pickColor();
 
         const top10Embed = new EmbedBuilder()
-            .setTitle(`📊 Weekly Guild Summary — ${weekOf}`)
+            .setTitle(`📊 Weekly Guild Summary · ${weekOf}`)
             .setDescription('```\n' + TABLE_HEADER + '\n' + buildLines(allRows.slice(0, 10)).join('\n') + '\n```')
             .setFooter({ text: footerText })
             .setColor(color);

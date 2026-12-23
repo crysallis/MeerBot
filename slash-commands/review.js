@@ -1,10 +1,10 @@
-const { SlashCommandBuilder, EmbedBuilder, MessageFlags } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const db = require('../utils/db');
 const { mergeMembers } = db;
 const { enforce, enforcePermissions } = require('../utils/permissions');
-const { pickColor } = require('../utils/colors');
 const { findMemberByName, memberNames } = require('../utils/members');
 const { respondFiltered } = require('../utils/autocomplete');
+const { buildPagedEmbeds, plural } = require('../utils/discordText');
 
 const pendingRows = db.prepare(`
     SELECT m.id, m.ingame_name, m.discord_id,
@@ -74,11 +74,11 @@ module.exports = {
                 return `· **${r.ingame_name}**${wb}${cp}${r.last_active ? ` · ${r.last_active}` : ''}`;
             });
             return interaction.reply({
-                embeds: [new EmbedBuilder()
-                    .setTitle(`🕵️ ${rows.length} Pending Member${rows.length > 1 ? 's' : ''}`)
-                    .setDescription(lines.join('\n'))
-                    .setFooter({ text: 'Use /review approve <name> or /review merge <pending> <into>' })
-                    .setColor(pickColor())],
+                embeds: buildPagedEmbeds({
+                    title: `🕵️ ${plural(rows.length, 'Pending Member')}`,
+                    lines,
+                    footer: 'Use /review approve <name> or /review merge <pending> <into>',
+                }),
                 flags: MessageFlags.Ephemeral,
             });
         }

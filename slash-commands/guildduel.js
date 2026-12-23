@@ -17,14 +17,7 @@ function signed(n) {
 	return `${n >= 0 ? "+" : ""}${Math.round(n).toLocaleString("en-US")}`;
 }
 
-function fitLines(lines, limit) {
-	let out = "";
-	for (const line of lines) {
-		if (out.length + line.length + 1 > limit) return `${out}\n...`;
-		out += (out ? "\n" : "") + line;
-	}
-	return out;
-}
+const { fitLines, ts } = require("../utils/discordText");
 
 function flaggedLine(p, t) {
 	const crest = p.crestN ? `crests ${signed(p.crestAvgGap)} (low ${p.crestLow}/${p.crestN})` : "crests n/a";
@@ -83,14 +76,14 @@ module.exports = {
 				});
 			}
 			const { rows, lastScan } = noDamageForWeek(db, week);
-			const scanned = lastScan ? `last damage scan <t:${Math.floor(new Date(lastScan.endsWith("Z") ? lastScan : `${lastScan}Z`).getTime() / 1000)}:R>` : "";
+			const scanned = lastScan ? `last damage scan ${ts(lastScan, "R")}` : "";
 			if (rows.length === 0) {
 				return interaction.reply({ content: `✅ Every active member has damage for the week of ${week} (${scanned}).`, flags: MessageFlags.Ephemeral });
 			}
 			return interaction.reply({
 				embeds: [new EmbedBuilder()
 					.setTitle(`No damage yet (${rows.length})`)
-					.setDescription(`${scanned}\n\n${rows.map(r => `· ${r.ingame_name}${r.afk ? " · AFK" : ""}`).join("\n")}`.slice(0, 4000))
+					.setDescription(`${scanned}\n\n${fitLines(rows.map(r => `· ${r.ingame_name}${r.afk ? " · AFK" : ""}`), 3800)}`)
 					.setFooter({ text: `Duel week ${week} · a missed scan read can show a false zero` })
 					.setColor(pickColor())],
 				flags: MessageFlags.Ephemeral,
@@ -105,7 +98,7 @@ module.exports = {
 			return interaction.reply({
 				embeds: [new EmbedBuilder()
 					.setTitle(`Missing from Guild Duel (${rows.length})`)
-					.setDescription(rows.map(r => `· ${r.ingame_name}`).join("\n").slice(0, 4000))
+					.setDescription(fitLines(rows.map(r => `· ${r.ingame_name}`), 4000))
 					.setFooter({ text: `Period ${period} · fix with /guildduel add` })
 					.setColor(pickColor())],
 				flags: MessageFlags.Ephemeral,

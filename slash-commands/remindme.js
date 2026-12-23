@@ -1,7 +1,7 @@
-const { SlashCommandBuilder, EmbedBuilder, MessageFlags } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const db = require('../utils/db');
-const { pickColor } = require('../utils/colors');
 const { enforcePermissions } = require('../utils/permissions');
+const { buildPagedEmbeds } = require('../utils/discordText');
 
 const MIN_MS = 60 * 60 * 1000;             // 1 hour
 const MAX_MS = 90 * 24 * 60 * 60 * 1000;  // 90 days
@@ -130,12 +130,7 @@ module.exports = {
             });
 
             return interaction.reply({
-                embeds: [
-                    new EmbedBuilder()
-                        .setTitle('⏰ Your Reminders')
-                        .setDescription(lines.join('\n'))
-                        .setColor(pickColor()),
-                ],
+                embeds: buildPagedEmbeds({ title: '⏰ Your Reminders', lines }),
                 flags: MessageFlags.Ephemeral,
             });
         }

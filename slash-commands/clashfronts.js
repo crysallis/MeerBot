@@ -1,8 +1,8 @@
-const { SlashCommandBuilder, EmbedBuilder, MessageFlags } = require("discord.js");
+const { SlashCommandBuilder, MessageFlags } = require("discord.js");
 const db = require("../utils/db");
 const botConfig = require("../utils/botConfig");
-const { pickColor } = require("../utils/colors");
 const { enforcePermissions } = require("../utils/permissions");
+const { buildPagedEmbeds } = require("../utils/discordText");
 
 function signedUpRows() {
 	return db.prepare(`
@@ -49,11 +49,11 @@ module.exports = {
 			}
 			const lines = rows.map(r => `· ${r.selected ? "✅" : "🚫"} ${r.ingame_name}`);
 			return interaction.reply({
-				embeds: [new EmbedBuilder()
-					.setTitle(`Clashfronts Sign-Ups (${rows.length})`)
-					.setDescription(lines.join("\n").slice(0, 4000))
-					.setFooter({ text: "✅ selected · 🚫 signed up, not yet selected" })
-					.setColor(pickColor())],
+				embeds: buildPagedEmbeds({
+					title: `Clashfronts Sign-Ups (${rows.length})`,
+					lines,
+					footer: "✅ selected · 🚫 signed up, not yet selected",
+				}),
 				flags: MessageFlags.Ephemeral,
 			});
 		}
@@ -65,10 +65,7 @@ module.exports = {
 			}
 			const lines = rows.map(r => `· ${r.ingame_name}`);
 			return interaction.reply({
-				embeds: [new EmbedBuilder()
-					.setTitle(`Not Signed Up (${rows.length})`)
-					.setDescription(lines.join("\n").slice(0, 4000))
-					.setColor(pickColor())],
+				embeds: buildPagedEmbeds({ title: `Not Signed Up (${rows.length})`, lines }),
 				flags: MessageFlags.Ephemeral,
 			});
 		}
@@ -111,10 +108,7 @@ module.exports = {
 			if (unlinked.length) {
 				const unlinkedLines = unlinked.map(r => `· **${r.ingame_name}** (not linked)`);
 				await channel.send({
-					embeds: [new EmbedBuilder()
-						.setTitle("Not linked to Discord (can't be pinged)")
-						.setDescription(unlinkedLines.join("\n").slice(0, 4000))
-						.setColor(pickColor())],
+					embeds: buildPagedEmbeds({ title: "Not linked to Discord (can't be pinged)", lines: unlinkedLines }),
 				});
 			}
 

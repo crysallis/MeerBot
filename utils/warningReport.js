@@ -1,10 +1,7 @@
 const { warningStatus } = require('./warnings');
+const { truncate, chunkLines } = require('./discordText');
 
 const REASON_PREVIEW = 80;
-
-function truncate(text, max) {
-    return text.length > max ? `${text.slice(0, max - 3)}...` : text;
-}
 
 function who(actor) {
     return actor === 'bot' ? 'MeerBot' : `<@${actor}>`;
@@ -61,19 +58,6 @@ function historyLines(warnings) {
         for (const e of w.edits ?? []) lines.push(editLine(e));
         return lines.join('\n');
     });
-}
-
-function chunkLines(lines, max = 3800, sep = '\n') {
-    const chunks = [];
-    let current = '';
-    for (const raw of lines) {
-        const line = truncate(raw, max);
-        if (!current) current = line;
-        else if (current.length + sep.length + line.length <= max) current += sep + line;
-        else { chunks.push(current); current = line; }
-    }
-    if (current) chunks.push(current);
-    return chunks;
 }
 
 module.exports = { buildReport, reportLines, historyLines, chunkLines };

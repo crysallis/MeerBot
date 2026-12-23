@@ -50,11 +50,7 @@ function getServerIdForNumber(num) {
     return row?.id ?? null;
 }
 
-function fmtPower(val) {
-    if (!val) return '—';
-    if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1)}M`;
-    return `${Math.round(val / 1000)}K`;
-}
+const { fmtPower } = require('../utils/format');
 
 // Accept common date formats and normalize to YYYY-MM-DD (what storage + SQLite
 // date() comparisons need). Returns null if it can't make a valid calendar date.

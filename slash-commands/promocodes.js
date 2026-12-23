@@ -1,6 +1,7 @@
 const { SlashCommandBuilder, EmbedBuilder, MessageFlags } = require('discord.js');
 const { getRecentCodes } = require('../utils/handlers/promoCodeHandler');
 const { enforcePermissions } = require('../utils/permissions');
+const { ts } = require('../utils/discordText');
 
 const PROMO_CHANNEL_ID = '1229551249209430066';
 
@@ -20,10 +21,7 @@ module.exports = {
     if (!codes.length) {
       embed.setDescription('No promo codes on record yet.');
     } else {
-      const lines = codes.map(({ code, posted_at }) => {
-        const ts = Math.floor(new Date(posted_at).getTime() / 1000);
-        return `\`${code}\` · <t:${ts}:d>`;
-      });
+      const lines = codes.map(({ code, posted_at }) => `\`${code}\` · ${ts(posted_at, 'd')}`);
       embed.setDescription(lines.join('\n'));
       embed.setFooter({ text: `More codes in #promo-codes` });
     }

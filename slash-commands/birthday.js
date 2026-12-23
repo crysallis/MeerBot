@@ -1,7 +1,7 @@
-const { SlashCommandBuilder, EmbedBuilder, MessageFlags } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const db = require('../utils/db');
-const { pickColor } = require('../utils/colors');
 const { enforcePermissions } = require('../utils/permissions');
+const { buildPagedEmbeds } = require('../utils/discordText');
 
 const DAYS_IN_MONTH = [0, 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
@@ -90,13 +90,10 @@ module.exports = {
                 return `${isToday ? '🎂 ' : ''}<@${r.user_id}>${ingame} · ${dateStr(r)}`;
             });
 
-            return interaction.reply({ embeds: [
-                new EmbedBuilder()
-                    .setTitle('🎂 Guild Birthdays')
-                    .setDescription(lines.join('\n'))
-                    .setColor(pickColor())
-                    .setFooter({ text: `${rows.length} registered` }),
-            ], flags: MessageFlags.Ephemeral });
+            return interaction.reply({
+                embeds: buildPagedEmbeds({ title: '🎂 Guild Birthdays', lines, footer: `${rows.length} registered` }),
+                flags: MessageFlags.Ephemeral,
+            });
         }
     },
 };
