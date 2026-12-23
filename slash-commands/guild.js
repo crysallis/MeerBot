@@ -3,6 +3,7 @@ const db = require('../utils/db');
 const { pickColor } = require('../utils/colors');
 const { enforcePermissions } = require('../utils/permissions');
 const { createChartUrl } = require('../utils/quickchart');
+const { respondFiltered } = require('../utils/autocomplete');
 
 function fmtPower(val) {
     if (!val) return '0';
@@ -126,19 +127,10 @@ module.exports = {
 
     async autocomplete(interaction) {
         const focused = interaction.options.getFocused(true);
-        const query = focused.value.toLowerCase();
-        if (focused.name === 'season') {
-            const seasons = db.prepare('SELECT name FROM ally_seasons ORDER BY id DESC').all()
-                .map(r => r.name)
-                .filter(n => n.toLowerCase().includes(query))
-                .slice(0, 25);
-            await interaction.respond(seasons.map(n => ({ name: n, value: n })));
-            return;
-        }
-        const filtered = db.getWarbands()
-            .filter(w => w.name.toLowerCase().includes(query))
-            .slice(0, 25);
-        await interaction.respond(filtered.map(w => ({ name: w.name, value: w.name })));
+        const names = focused.name === 'season'
+            ? db.prepare('SELECT name FROM ally_seasons ORDER BY id DESC').all().map(r => r.name)
+            : db.getWarbands().map(w => w.name);
+        await respondFiltered(interaction, names);
     },
 
     async execute(interaction) {

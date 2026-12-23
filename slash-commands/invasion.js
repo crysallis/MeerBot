@@ -3,6 +3,8 @@ const db = require('../utils/db');
 const botConfig = require('../utils/botConfig');
 const { pickColor } = require('../utils/colors');
 const { enforcePermissions } = require('../utils/permissions');
+const { findMemberByName, findMemberByDiscordId, memberNames } = require('../utils/members');
+const { respondFiltered } = require('../utils/autocomplete');
 
 // Homestead role to ping (mirrors how roster.js/permissions.js hardcode role IDs).
 // The channel is admin-configurable via the HOMESTEAD_CHANNEL_ID config key.
@@ -25,13 +27,7 @@ module.exports = {
         ),
 
     async autocomplete(interaction) {
-        const focused = interaction.options.getFocused().toLowerCase();
-        const names = db.prepare(`
-            SELECT DISTINCT name FROM member_snapshots
-            WHERE snapshot_id = (SELECT MAX(id) FROM snapshots)
-        `).all().map(r => r.name);
-        const filtered = names.filter(n => n.toLowerCase().includes(focused)).slice(0, 25);
-        await interaction.respond(filtered.map(n => ({ name: n, value: n })));
+        await respondFiltered(interaction, memberNames(db, { active: true }));
     },
 
     async execute(interaction) {
@@ -43,13 +39,13 @@ module.exports = {
         // Resolve the target member: explicit name > mentioned user (linked) > caller (linked).
         let member;
         if (name) {
-            member = db.prepare('SELECT ingame_name, ingame_id FROM members WHERE ingame_name LIKE ? LIMIT 1').get(name);
+            member = findMemberByName(db, name);
             if (!member) {
                 return interaction.reply({ content: `Member **${name}** not found.`, flags: MessageFlags.Ephemeral });
             }
         } else {
             const targetId = mentionedUser ? mentionedUser.id : interaction.user.id;
-            member = db.prepare('SELECT ingame_name, ingame_id FROM members WHERE discord_id = ? LIMIT 1').get(targetId);
+            member = findMemberByDiscordId(db, targetId);
             if (!member) {
                 const who = mentionedUser ? `<@${targetId}> is` : "You're";
                 return interaction.reply({

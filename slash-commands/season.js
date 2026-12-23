@@ -2,6 +2,7 @@ const { SlashCommandBuilder, EmbedBuilder, MessageFlags } = require('discord.js'
 const db = require('../utils/db');
 const { pickColor } = require('../utils/colors');
 const { enforcePermissions } = require('../utils/permissions');
+const { respondFiltered } = require('../utils/autocomplete');
 
 function allSeasonNames() {
     return db.prepare('SELECT name FROM ally_seasons ORDER BY id DESC').all().map(r => r.name);
@@ -18,10 +19,7 @@ function getSeasonByName(name) {
 module.exports = {
     async autocomplete(interaction) {
         const sub = interaction.options.getSubcommand();
-        const focused = interaction.options.getFocused().toLowerCase();
-        const source = sub === 'inactivate' ? activeSeasonNames() : allSeasonNames();
-        const filtered = source.filter(n => n.toLowerCase().includes(focused)).slice(0, 25);
-        await interaction.respond(filtered.map(n => ({ name: n, value: n })));
+        await respondFiltered(interaction, sub === 'inactivate' ? activeSeasonNames() : allSeasonNames());
     },
 
     data: new SlashCommandBuilder()

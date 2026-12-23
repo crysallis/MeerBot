@@ -96,9 +96,8 @@ const COMMANDS = {
     link: {
         description: 'Link a Discord account to an in-game name.',
         subcommands: [
-            { name: '/link ingame_name:',                desc: 'Link yourself. Warns if a link already exists on either side. Only you see the reply.' },
+            { name: '/link ingame_name:',                desc: 'Link yourself. An existing link on either side is replaced, and the reply says what moved. Only you see the reply.' },
             { name: '/link ingame_name: user:',          desc: 'Link a different Discord user. Only you see the reply.', perm: 'admin' },
-            { name: '/link ingame_name: confirm:True',   desc: 'Overwrite an existing conflicting link after reviewing the warning. Only you see the reply.' },
         ],
     },
     scan: {

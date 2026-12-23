@@ -6,6 +6,7 @@ const { logJobRun } = require('./jobLog');
 const botConfig = require('./botConfig');
 const { renderTemplate, shouldFireToday, computeLateness, buildMentions, MAX_LATE_MINUTES } = require('./jobTemplate');
 const { tallyPollReactions } = require('./glorycta');
+const { findMemberByDiscordId } = require('./members');
 
 const MONTHLY_LAST_DAY = -1;
 
@@ -185,7 +186,7 @@ async function handleGloryctaTally(client, job) {
         const channel = await client.channels.fetch(poll.channel_id);
         const message = await channel.messages.fetch(poll.message_id);
 
-        const ingameNameFor = discordId => db.prepare('SELECT ingame_name FROM members WHERE discord_id = ?').get(discordId)?.ingame_name ?? null;
+        const ingameNameFor = discordId => findMemberByDiscordId(db, discordId)?.ingame_name ?? null;
         const [a, b] = await tallyPollReactions(message, [
             { emoji: poll.emoji_a, label: poll.label_a },
             { emoji: poll.emoji_b, label: poll.label_b },

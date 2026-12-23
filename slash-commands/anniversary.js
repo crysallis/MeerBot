@@ -4,6 +4,8 @@ const { milestoneFor } = require('../utils/handlers/anniversaryCheck');
 const { pickColor } = require('../utils/colors');
 const { enforcePermissions } = require('../utils/permissions');
 const { parseUtcDate } = require('../utils/duelWeeks');
+const { findMemberByName, memberNames } = require('../utils/members');
+const { respondFiltered } = require('../utils/autocomplete');
 
 /**
  * Returns the next upcoming milestone for a member, or null if first_seen
@@ -93,12 +95,7 @@ module.exports = {
         ),
 
     async autocomplete(interaction) {
-        const focused = interaction.options.getFocused().toLowerCase();
-        const names = db.prepare(
-            `SELECT ingame_name FROM members WHERE active = 1 ORDER BY ingame_name`
-        ).all().map(r => r.ingame_name);
-        const filtered = names.filter(n => n.toLowerCase().includes(focused)).slice(0, 25);
-        await interaction.respond(filtered.map(n => ({ name: n, value: n })));
+        await respondFiltered(interaction, memberNames(db, { active: true }));
     },
 
     async execute(interaction) {
@@ -185,16 +182,16 @@ module.exports = {
                 return interaction.reply({ content: '❌ Invalid date. Use YYYY-MM-DD format.', flags: MessageFlags.Ephemeral });
             }
 
-            const member = db.prepare(`SELECT ingame_name, first_seen FROM members WHERE ingame_name = ?`).get(memberName);
+            const member = findMemberByName(db, memberName);
             if (!member) {
                 return interaction.reply({ content: `❌ Member not found: **${memberName}**`, flags: MessageFlags.Ephemeral });
             }
 
-            db.prepare(`UPDATE members SET first_seen = ? WHERE ingame_name = ?`).run(dateStr, memberName);
+            db.prepare(`UPDATE members SET first_seen = ? WHERE id = ?`).run(dateStr, member.id);
 
             const old = member.first_seen ?? '(none)';
             return interaction.reply({
-                content: `✅ Updated **${memberName}** join date: \`${old}\` → \`${dateStr}\``,
+                content: `✅ Updated **${member.ingame_name}** join date: \`${old}\` → \`${dateStr}\``,
                 flags: MessageFlags.Ephemeral,
             });
         }

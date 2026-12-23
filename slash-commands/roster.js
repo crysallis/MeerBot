@@ -3,6 +3,8 @@ const { enforcePermissions } = require('../utils/permissions');
 const { pickColor } = require('../utils/colors');
 const botConfig = require('../utils/botConfig');
 const db = require('../utils/db');
+const { findMemberByDiscordId } = require('../utils/members');
+const { respondFiltered } = require('../utils/autocomplete');
 const { resolveApprover, resolveEligibleApprovers, newTransferId, buildApprovalEmbed } = require('../utils/transferApproval');
 const { entryFromRow } = require('../utils/guildEntries');
 const { getGuildById } = require('../utils/guildRegistry');
@@ -39,19 +41,11 @@ module.exports = {
 
     async autocomplete(interaction) {
         const focusedOption = interaction.options.getFocused(true);
-        const focused = String(focusedOption.value).toLowerCase();
-
         if (focusedOption.name === 'guild') {
-            const guilds = db.getGuilds()
-                .filter(g => g.guild_role_id && g.name.toLowerCase().includes(focused))
-                .slice(0, 25);
-            return interaction.respond(guilds.map(g => ({ name: g.name, value: String(g.id) })));
+            const guilds = db.getGuilds().filter(g => g.guild_role_id);
+            return respondFiltered(interaction, guilds, g => ({ name: g.name, value: String(g.id) }), g => g.name);
         }
-
-        const filtered = db.getWarbands()
-            .filter(w => w.name.toLowerCase().includes(focused))
-            .slice(0, 25);
-        await interaction.respond(filtered.map(w => ({ name: w.name, value: w.name })));
+        await respondFiltered(interaction, db.getWarbands().map(w => w.name));
     },
 
     async execute(interaction) {
@@ -136,7 +130,7 @@ module.exports = {
                 return interaction.editReply({ content: `No warband named **${toWarbandName}**.` });
             }
 
-            const memberRow = db.prepare('SELECT id, warband_id FROM members WHERE discord_id = ?').get(target.id);
+            const memberRow = findMemberByDiscordId(db, target.id);
             if (!memberRow) {
                 return interaction.editReply({ content: `${target.displayName} isn't linked to a roster entry yet — use /link first.` });
             }

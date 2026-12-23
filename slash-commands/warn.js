@@ -7,22 +7,16 @@ const { pickColor } = require('../utils/colors');
 const { enforcePermissions, evaluatePermissions } = require('../utils/permissions');
 const W = require('../utils/warnings');
 const { buildReport, reportLines, historyLines, chunkLines } = require('../utils/warningReport');
+const { findMemberByName, memberNames } = require('../utils/members');
+const { filterChoices } = require('../utils/autocomplete');
 
 const EXPIRY_HELP = 'Expiry must be a real future date as YYYY-MM-DD (to end a warning now, use /warn expire).';
 const NOT_FOUND_WARNING = (name) => `That warning was not found for **${name}**.`;
 
-function findMember(h, name) {
-    return h.prepare('SELECT id, ingame_name FROM members WHERE ingame_name = ? COLLATE NOCASE').get(String(name ?? '').trim());
-}
+const findMember = findMemberByName;
 
 function memberChoices(h, focused) {
-    const needle = String(focused ?? '').toLowerCase();
-    return h.prepare('SELECT ingame_name FROM members WHERE active = 1 AND pending = 0 ORDER BY ingame_name COLLATE NOCASE')
-        .all()
-        .map(r => r.ingame_name)
-        .filter(n => n.toLowerCase().includes(needle))
-        .slice(0, 25)
-        .map(n => ({ name: n, value: n }));
+    return filterChoices(memberNames(h, { active: true, pending: false }), focused);
 }
 
 function warningChoices(h, memberName, mode, focused, now = new Date()) {

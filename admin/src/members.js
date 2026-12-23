@@ -302,6 +302,7 @@ export async function linkMember(id) {
   });
   const data = await res.json();
   if (!data.ok) { alert('Link failed: ' + data.error); return; }
+  if (data.unlinked_from) alert(`That Discord account was unlinked from ${data.unlinked_from}.`);
   await loadMembers();
 }
 

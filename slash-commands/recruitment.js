@@ -3,6 +3,7 @@ const db = require('../utils/db');
 const botConfig = require('../utils/botConfig');
 const { pickColor } = require('../utils/colors');
 const { enforcePermissions } = require('../utils/permissions');
+const { respondFiltered } = require('../utils/autocomplete');
 
 const INTEREST_EMOJI = { possible: '🟢', undecided: '🟡', unknown: '❓', none: '🔴' };
 const STATUS_EMOJI   = { scouting: '🔍', invited: '📨', joined: '✅', declined: '❌' };
@@ -101,9 +102,7 @@ module.exports = {
         }
 
         if (focused.name === 'name') {
-            const query = focused.value.toLowerCase();
-            const names = recruitmentNames().filter(n => n.toLowerCase().includes(query)).slice(0, 25);
-            return interaction.respond(names.map(n => ({ name: n, value: n })));
+            return respondFiltered(interaction, recruitmentNames());
         }
     },
 

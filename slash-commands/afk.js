@@ -5,24 +5,13 @@ const { enforcePermissions } = require('../utils/permissions');
 const { archiveEnded } = require('../utils/afkHistory');
 const { parseUtcDate } = require('../utils/duelWeeks');
 
-function getMemberByName(name) {
-    return db.prepare('SELECT id, ingame_name FROM members WHERE ingame_name LIKE ?').get(name);
-}
+const { findMemberByName, memberNames } = require('../utils/members');
+const { respondFiltered } = require('../utils/autocomplete');
 
-function getLatestNames() {
-    return db.prepare(`
-        SELECT DISTINCT ms.name FROM member_snapshots ms
-        JOIN members m ON m.id = ms.member_id
-        WHERE ms.snapshot_id = (SELECT MAX(id) FROM snapshots)
-          AND m.active = 1
-    `).all().map(r => r.name);
-}
+const getMemberByName = name => findMemberByName(db, name);
 
 async function autocomplete(interaction) {
-    const focused = interaction.options.getFocused().toLowerCase();
-    const names = getLatestNames();
-    const filtered = names.filter(n => n.toLowerCase().includes(focused)).slice(0, 25);
-    await interaction.respond(filtered.map(n => ({ name: n, value: n })));
+    await respondFiltered(interaction, memberNames(db, { active: true }));
 }
 
 module.exports = {

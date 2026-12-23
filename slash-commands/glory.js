@@ -4,12 +4,13 @@ const db = require('../utils/db');
 const { pickColor } = require('../utils/colors');
 const { enforcePermissions } = require('../utils/permissions');
 const { pickPollEmoji, nextOccurrenceUtc, tallyPollReactions } = require('../utils/glorycta');
+const { findMemberByDiscordId } = require('../utils/members');
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const CONFIRM_EMOJI = ['✅', '❌', '🤔'];
 const MESSAGE_LINK_RE = /channels\/\d+\/(\d+)\/(\d+)$/;
 
-const ingameNameFor = discordId => db.prepare('SELECT ingame_name FROM members WHERE discord_id = ?').get(discordId)?.ingame_name ?? null;
+const ingameNameFor = discordId => findMemberByDiscordId(db, discordId)?.ingame_name ?? null;
 
 async function executeCta(interaction) {
     if (!(await enforcePermissions(interaction, 'glory', 'cta'))) return;

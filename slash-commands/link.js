@@ -1,49 +1,32 @@
 const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const db = require('../utils/db');
 const { enforcePermissions } = require('../utils/permissions');
+const { findMemberByName, memberNames, linkDiscord } = require('../utils/members');
+const { respondFiltered } = require('../utils/autocomplete');
 
-const upsertCorrection = db.prepare(`
-    INSERT OR REPLACE INTO name_corrections (ocr_name, correct_name, source)
-    VALUES (?, ?, 'player')
-`);
-
-function linkMember(discordId, discordName, ingameName) {
-    const now = new Date().toISOString();
-    const existing = db.prepare('SELECT id FROM members WHERE ingame_name = ?').get(ingameName);
-    if (existing) {
-        db.prepare(`
-            UPDATE members SET discord_id = ?, discord_name = ? WHERE id = ?
-        `).run(discordId, discordName, existing.id);
-    } else {
-        db.prepare(`
-            INSERT INTO members (ingame_name, discord_id, discord_name, first_seen)
-            VALUES (?, ?, ?, ?)
-            ON CONFLICT(discord_id) DO UPDATE SET
-                ingame_name  = excluded.ingame_name,
-                discord_name = excluded.discord_name
-        `).run(ingameName, discordId, discordName, now);
-    }
-    upsertCorrection.run(ingameName.toLowerCase(), ingameName);
-}
-
-function getLatestIngameNames() {
-    return db.prepare(`
-        SELECT ingame_name AS name FROM members WHERE active = 1
-        ORDER BY ingame_name COLLATE NOCASE
-    `).all().map(r => r.name);
+function linkByName(h, discordId, discordName, ingameName) {
+    return h.transaction(() => {
+        let member = findMemberByName(h, ingameName);
+        const created = !member;
+        if (created) {
+            const id = h.prepare('INSERT INTO members (ingame_name, first_seen) VALUES (?, ?)')
+                .run(ingameName, new Date().toISOString()).lastInsertRowid;
+            member = { id, ingame_name: ingameName, active: 0 };
+        }
+        const result = linkDiscord(h, member.id, discordId, discordName);
+        h.prepare("INSERT OR REPLACE INTO name_corrections (ocr_name, correct_name, source) VALUES (?, ?, 'player')")
+            .run(member.ingame_name.toLowerCase(), member.ingame_name);
+        return { ...result, name: member.ingame_name, created, active: !!member.active };
+    })();
 }
 
 async function autocomplete(interaction) {
-    const focused = interaction.options.getFocused().toLowerCase();
-    const names = getLatestIngameNames();
-    const filtered = names
-        .filter(n => n.toLowerCase().includes(focused))
-        .slice(0, 25);
-    await interaction.respond(filtered.map(n => ({ name: n, value: n })));
+    await respondFiltered(interaction, memberNames(db, { active: true }));
 }
 
 module.exports = {
     autocomplete,
+    linkByName,
     data: new SlashCommandBuilder()
         .setName('link')
         .setDescription('Link your Discord account to your in-game name')
@@ -57,11 +40,6 @@ module.exports = {
             opt.setName('user')
                 .setDescription('(Admin) Link a different member')
                 .setRequired(false)
-        )
-        .addBooleanOption(opt =>
-            opt.setName('confirm')
-                .setDescription('Confirm overwriting an existing link')
-                .setRequired(false)
         ),
 
     async execute(interaction) {
@@ -70,7 +48,6 @@ module.exports = {
             const ingameName = interaction.options.getString('ingame_name').trim();
             const targetUser = interaction.options.getUser('user');
 
-            // Only admins can link other users
             if (targetUser && targetUser.id !== interaction.user.id) {
                 if (!interaction.member.permissions.has(PermissionFlagsBits.ManageGuild)) {
                     return interaction.reply({
@@ -81,48 +58,16 @@ module.exports = {
             }
 
             const linkTarget = targetUser ?? interaction.user;
-
-            // Check for existing links that would be overwritten
-            const existingByDiscord = db.prepare('SELECT ingame_name FROM members WHERE discord_id = ?').get(linkTarget.id);
-            const existingByName = db.prepare('SELECT discord_id FROM members WHERE ingame_name = ?').get(ingameName);
-
-            const conflicts = [];
-            if (existingByDiscord && existingByDiscord.ingame_name !== ingameName) {
-                conflicts.push(`<@${linkTarget.id}> is currently linked to **${existingByDiscord.ingame_name}**`);
-            }
-            if (existingByName?.discord_id && existingByName.discord_id !== linkTarget.id) {
-                conflicts.push(`**${ingameName}** is currently linked to <@${existingByName.discord_id}>`);
-            }
-
-            if (conflicts.length > 0 && !interaction.options.getBoolean('confirm')) {
-                return interaction.reply({
-                    content: `⚠️ **Existing link conflict:**\n${conflicts.map(c => `· ${c}`).join('\n')}\n\nRe-run with \`confirm:True\` to overwrite.`,
-                    flags: MessageFlags.Ephemeral,
-                });
-            }
-
-            // Warn if name not found in latest snapshot (but still allow)
-            const knownNames = getLatestIngameNames();
-            const found = knownNames.some(n => n.toLowerCase() === ingameName.toLowerCase());
-            if (!found) {
-                await interaction.reply({
-                    content: `⚠️ **${ingameName}** wasn't found in the latest guild snapshot · double-check the spelling. Linked anyway.`,
-                    flags: MessageFlags.Ephemeral
-                });
-            }
-
-            linkMember(linkTarget.id, linkTarget.username, ingameName);
+            const r = linkByName(db, linkTarget.id, linkTarget.username, ingameName);
 
             const who = targetUser ? `<@${linkTarget.id}>` : 'You';
-            const msg = found
-                ? `✅ ${who} linked to in-game name **${ingameName}**.`
-                : `⚠️ ${who} linked to **${ingameName}** (not in latest snapshot · verify spelling).`;
+            const lines = [`✅ ${who} linked to **${r.name}**.`];
+            if (r.unlinkedFrom) lines.push(`· Unlinked from **${r.unlinkedFrom}**.`);
+            if (r.replaced) lines.push(`· **${r.name}** was linked to <@${r.replaced}>, now replaced.`);
+            if (r.created) lines.push(`· ⚠️ **${r.name}** was not a known member, so a new one was added. Check the spelling.`);
+            else if (!r.active) lines.push(`· ⚠️ **${r.name}** is not active in the latest scan.`);
 
-            if (interaction.replied) {
-                await interaction.followUp({ content: msg, flags: MessageFlags.Ephemeral });
-            } else {
-                await interaction.reply({ content: msg, flags: MessageFlags.Ephemeral });
-            }
+            await interaction.reply({ content: lines.join('\n'), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
         } catch (err) {
             console.error('Link command error:', err);
             const msg = 'Failed to link account.';

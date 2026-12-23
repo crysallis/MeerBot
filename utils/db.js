@@ -1151,6 +1151,7 @@ function getMemberIngameName(memberId) {
 
 module.exports = db;
 module.exports.mergeMembers = mergeMembers;
+module.exports.renameMember = (id, newName, source) => require('./members').renameMember(db, mergeMembers, id, newName, source);
 module.exports.getWarbands = getWarbands;
 module.exports.renameWarband = renameWarband;
 module.exports.setMemberWarband = setMemberWarband;

@@ -1,15 +1,7 @@
 const { EmbedBuilder } = require('discord.js');
 const botConfig = require('../botConfig');
 const { pickColor } = require('../colors');
-
-function findMemberByDiscordId(h, discordId) {
-    return h.prepare(
-        `SELECT m.*, w.name AS warband_name
-           FROM members m
-           LEFT JOIN warbands w ON w.id = m.warband_id
-          WHERE m.discord_id = ?`
-    ).get(discordId) || null;
-}
+const { findMemberByDiscordId } = require('../members');
 
 function roleNames(member) {
     if (member.partial) return null;

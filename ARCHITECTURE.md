@@ -630,7 +630,7 @@ REST API:
 | `GET` | `/api/jobs` | Last 50 rows from `scheduler_log` (filterable/sortable in UI); `text_job_*` log names are resolved to the job's current display name via a live join against `text_jobs` |
 | `GET` | `/api/members` | Roster with latest power/warband, `pending` flagged first |
 | `PUT` | `/api/members/:id` | Rename (merges via `mergeMembers` if the name already exists) |
-| `POST` | `/api/members/:id/link` | Set or clear the Discord link |
+| `POST` | `/api/members/:id/link` | Set or clear the Discord link (moves it off another member if needed) |
 | `POST` | `/api/members/:id/approve` | Clear the `pending` flag |
 | `POST` | `/api/members/merge` | `{ keepId, dropId }` · collapse a duplicate |
 | `POST` | `/api/members/:id/warband` | `{ warband_id }` · manual current-warband override |

@@ -4,6 +4,8 @@ const { pickColor } = require("../utils/colors");
 const { enforcePermissions } = require("../utils/permissions");
 const { guildDuelPeriodKey } = require("../utils/guildDuel");
 const botConfig = require("../utils/botConfig");
+const { findMemberByName, memberNames } = require("../utils/members");
+const { filterChoices } = require("../utils/autocomplete");
 const { evaluate, loadRows, thresholdsFromConfig } = require("../utils/guildDuelLow");
 const { damageLine, zeroSection, damageFooter } = require("../utils/guildDuelLowFormat");
 const { missingForPeriod, noDamageForWeek, weekHasDamageData, upsertCrests } = require("../utils/guildDuelRows");
@@ -64,11 +66,7 @@ module.exports = {
 				.slice(0, 25);
 			return interaction.respond(weeks.map(w => ({ name: w.label, value: w.weekStart })));
 		}
-		const names = db.prepare(
-			"SELECT ingame_name FROM members WHERE active = 1 AND pending = 0 ORDER BY ingame_name COLLATE NOCASE"
-		).all().map(r => r.ingame_name);
-		const filtered = names.filter(n => n.toLowerCase().includes(focused)).slice(0, 25);
-		await interaction.respond(filtered.map(n => ({ name: n, value: n })));
+		await interaction.respond(filterChoices(memberNames(db, { active: true, pending: false }), focused));
 	},
 
 	async execute(interaction) {
@@ -153,10 +151,8 @@ module.exports = {
 			const name = interaction.options.getString("name").trim();
 			const rank = interaction.options.getInteger("rank");
 			const crests = interaction.options.getInteger("crests");
-			const member = db.prepare(
-				"SELECT id, ingame_name FROM members WHERE pending = 0 AND ingame_name = ? COLLATE NOCASE"
-			).get(name);
-			if (!member) {
+			const member = findMemberByName(db, name);
+			if (!member || member.pending) {
 				return interaction.reply({ content: `❌ No member named **${name}**. Pick from the autocomplete list.`, flags: MessageFlags.Ephemeral });
 			}
 			upsertCrests(db, member.id, period, rank, crests, new Date().toISOString());

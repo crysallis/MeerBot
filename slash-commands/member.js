@@ -6,6 +6,8 @@ const { memberHornStatus, hornRallyText } = require('../utils/hornRally');
 const { latestDuelWeek,weekHasDamageData, duelDamageText, duelCrestsText } = require('../utils/guildDuelRows');
 const { isMemberAfkForWeek } = require('../utils/guildDuelRecap');
 const { createChartUrl } = require('../utils/quickchart');
+const { findMemberByName, findMemberByDiscordId, memberNames } = require('../utils/members');
+const { respondFiltered } = require('../utils/autocomplete');
 
 function fmtPower(val) {
     if (!val) return '·';
@@ -30,13 +32,7 @@ module.exports = {
         ),
 
     async autocomplete(interaction) {
-        const focused = interaction.options.getFocused().toLowerCase();
-        const names = db.prepare(`
-            SELECT DISTINCT name FROM member_snapshots
-            WHERE snapshot_id = (SELECT MAX(id) FROM snapshots)
-        `).all().map(r => r.name);
-        const filtered = names.filter(n => n.toLowerCase().includes(focused)).slice(0, 25);
-        await interaction.respond(filtered.map(n => ({ name: n, value: n })));
+        await respondFiltered(interaction, memberNames(db, { active: true }));
     },
 
     async execute(interaction) {
@@ -49,50 +45,33 @@ module.exports = {
             return interaction.reply({ content: 'Provide a name or mention a linked user.', flags: MessageFlags.Ephemeral });
         }
 
-        let current;
-        if (mentionedUser) {
-            current = db.prepare(`
-                SELECT m.id AS member_id, m.ingame_name, m.discord_id, m.first_seen,
-                       ms.last_active, ms.combat_power, ms.combat_power_value, ms.warband,
-                       afk.return_date AS afk_until
-                FROM member_snapshots ms
-                JOIN members m ON m.id = ms.member_id
-                LEFT JOIN member_afk afk ON afk.member_id = m.id
-                WHERE ms.snapshot_id = (SELECT MAX(id) FROM snapshots)
-                  AND m.discord_id = ?
-                LIMIT 1
-            `).get(mentionedUser.id);
-            if (!current) {
-                return interaction.reply({ content: `<@${mentionedUser.id}> is not linked to any guild member.`, flags: MessageFlags.Ephemeral });
-            }
-        } else {
-            current = db.prepare(`
-                SELECT m.id AS member_id, m.ingame_name, m.discord_id, m.first_seen,
-                       ms.last_active, ms.combat_power, ms.combat_power_value, ms.warband,
-                       afk.return_date AS afk_until
-                FROM member_snapshots ms
-                JOIN members m ON m.id = ms.member_id
-                LEFT JOIN member_afk afk ON afk.member_id = m.id
-                WHERE ms.snapshot_id = (SELECT MAX(id) FROM snapshots)
-                  AND m.ingame_name LIKE ?
-                LIMIT 1
-            `).get(name);
+        const found = mentionedUser ? findMemberByDiscordId(db, mentionedUser.id) : findMemberByName(db, name);
+        if (!found && mentionedUser) {
+            return interaction.reply({ content: `<@${mentionedUser.id}> is not linked to any guild member.`, flags: MessageFlags.Ephemeral });
         }
+        const current = found && db.prepare(`
+            SELECT m.id AS member_id, m.ingame_name, m.discord_id, m.first_seen,
+                   ms.last_active, ms.combat_power, ms.combat_power_value, ms.warband,
+                   afk.return_date AS afk_until
+            FROM member_snapshots ms
+            JOIN members m ON m.id = ms.member_id
+            LEFT JOIN member_afk afk ON afk.member_id = m.id
+            WHERE ms.snapshot_id = (SELECT MAX(id) FROM snapshots)
+              AND m.id = ?
+        `).get(found.id);
 
         if (!current) {
-            return interaction.reply({ content: `Member **${name}** not found in the latest snapshot.`, flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: `Member **${found?.ingame_name ?? name}** not found in the latest snapshot.`, flags: MessageFlags.Ephemeral });
         }
-        const lookupName = current.ingame_name;
 
         const history = db.prepare(`
             SELECT s.scraped_at, ms.combat_power_value, ms.warband
             FROM member_snapshots ms
             JOIN snapshots s ON s.id = ms.snapshot_id
-            JOIN members m ON m.id = ms.member_id
-            WHERE m.ingame_name = ?
+            WHERE ms.member_id = ?
             ORDER BY s.scraped_at DESC
             LIMIT 8
-        `).all(lookupName);
+        `).all(current.member_id);
 
         const chronological = [...history].reverse();
         const histLines = history.map(h =>

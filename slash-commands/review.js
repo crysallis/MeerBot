@@ -3,6 +3,8 @@ const db = require('../utils/db');
 const { mergeMembers } = db;
 const { enforce, enforcePermissions } = require('../utils/permissions');
 const { pickColor } = require('../utils/colors');
+const { findMemberByName, memberNames } = require('../utils/members');
+const { respondFiltered } = require('../utils/autocomplete');
 
 const pendingRows = db.prepare(`
     SELECT m.id, m.ingame_name, m.discord_id,
@@ -14,24 +16,11 @@ const pendingRows = db.prepare(`
     ORDER BY m.ingame_name COLLATE NOCASE
 `);
 
-function pendingNames() {
-    return db.prepare('SELECT ingame_name FROM members WHERE pending = 1 ORDER BY ingame_name COLLATE NOCASE')
-        .all().map(r => r.ingame_name);
-}
-
-function rosterNames() {
-    return db.prepare('SELECT ingame_name FROM members WHERE active = 1 AND pending = 0 ORDER BY ingame_name COLLATE NOCASE')
-        .all().map(r => r.ingame_name);
-}
-
-function mergeTargetNames() {
-    return db.prepare('SELECT ingame_name FROM members WHERE pending = 0 ORDER BY ingame_name COLLATE NOCASE')
-        .all().map(r => r.ingame_name);
-}
-
-function inactiveNames() {
-    return db.prepare('SELECT ingame_name FROM members WHERE active = 0 ORDER BY ingame_name COLLATE NOCASE')
-        .all().map(r => r.ingame_name);
+function namesFor(optionName, sub) {
+    if (optionName === 'into_name') return memberNames(db, { pending: false });
+    if (sub === 'remove') return memberNames(db, { active: true, pending: false });
+    if (sub === 'return') return memberNames(db, { active: false });
+    return memberNames(db, { pending: true });
 }
 
 module.exports = {
@@ -66,15 +55,7 @@ module.exports = {
 
     async autocomplete(interaction) {
         const focusedOpt = interaction.options.getFocused(true);
-        const focused = focusedOpt.value.toLowerCase();
-        const sub = interaction.options.getSubcommand();
-        let source;
-        if (focusedOpt.name === 'into_name') source = mergeTargetNames();
-        else if (sub === 'remove') source = rosterNames();
-        else if (sub === 'return') source = inactiveNames();
-        else source = pendingNames();  // list/approve/merge pending_name
-        const filtered = source.filter(n => n.toLowerCase().includes(focused)).slice(0, 25);
-        await interaction.respond(filtered.map(n => ({ name: n, value: n })));
+        await respondFiltered(interaction, namesFor(focusedOpt.name, interaction.options.getSubcommand()));
     },
 
     async execute(interaction) {
@@ -104,8 +85,8 @@ module.exports = {
 
         if (sub === 'approve') {
             const name = interaction.options.getString('name');
-            const m = db.prepare('SELECT id FROM members WHERE ingame_name = ? AND pending = 1').get(name);
-            if (!m) {
+            const m = findMemberByName(db, name);
+            if (!m || !m.pending) {
                 return interaction.reply({ content: `❌ **${name}** is not a pending member.`, flags: MessageFlags.Ephemeral });
             }
             db.prepare('UPDATE members SET pending = 0 WHERE id = ?').run(m.id);
@@ -115,8 +96,8 @@ module.exports = {
         if (sub === 'merge') {
             const pendingName = interaction.options.getString('pending_name');
             const intoName = interaction.options.getString('into_name').trim();
-            const drop = db.prepare('SELECT id FROM members WHERE ingame_name = ?').get(pendingName);
-            const keep = db.prepare('SELECT id FROM members WHERE ingame_name = ?').get(intoName);
+            const drop = findMemberByName(db, pendingName);
+            const keep = findMemberByName(db, intoName);
             if (!drop) return interaction.reply({ content: `❌ **${pendingName}** not found.`, flags: MessageFlags.Ephemeral });
             if (!keep) return interaction.reply({ content: `❌ **${intoName}** not found.`, flags: MessageFlags.Ephemeral });
             if (keep.id === drop.id) return interaction.reply({ content: '❌ Pick two different members.', flags: MessageFlags.Ephemeral });
@@ -126,7 +107,7 @@ module.exports = {
 
         if (sub === 'remove') {
             const name = interaction.options.getString('name').trim();
-            const m = db.prepare('SELECT id, active FROM members WHERE ingame_name = ?').get(name);
+            const m = findMemberByName(db, name);
             if (!m) return interaction.reply({ content: `❌ **${name}** not found.`, flags: MessageFlags.Ephemeral });
             if (m.active === 0) return interaction.reply({ content: `**${name}** is already inactive.`, flags: MessageFlags.Ephemeral });
             db.prepare('UPDATE members SET active = 0 WHERE id = ?').run(m.id);
@@ -135,7 +116,7 @@ module.exports = {
 
         if (sub === 'return') {
             const name = interaction.options.getString('name').trim();
-            const m = db.prepare('SELECT id, active FROM members WHERE ingame_name = ?').get(name);
+            const m = findMemberByName(db, name);
             if (!m) return interaction.reply({ content: `❌ **${name}** not found.`, flags: MessageFlags.Ephemeral });
             if (m.active === 1) return interaction.reply({ content: `**${name}** is already active.`, flags: MessageFlags.Ephemeral });
             db.prepare('UPDATE members SET active = 1 WHERE id = ?').run(m.id);

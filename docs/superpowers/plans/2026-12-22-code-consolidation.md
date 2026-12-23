@@ -88,7 +88,15 @@ Done notes:
 - **A21.** Fix `/help` gaps and CLAUDE.md's `/member` chart note.
 - ~~OG announcement `>=` vs `===`~~ decided: once, at exactly 2 years. Shipped in Phase 0 (37ee55d).
 
-## Phase 3 · `utils/members.js` + `utils/autocomplete.js` (B1, A14, B5)
+## Phase 3 · `utils/members.js` + `utils/autocomplete.js` (B1, A14, B5) (DONE 2026-12-23)
+
+Done notes:
+
+- Link rule decided: **overwrite**. `/link` is limited to leadership roles, and Daniel only links people he has checked. `linkDiscord` clears the account off any other member in the same transaction, and both `/link` and the admin panel report what moved. `/link`'s `confirm` option is gone. The old insert path's `ON CONFLICT(discord_id) DO UPDATE SET ingame_name` (which renamed the previously linked member) is gone too.
+- `memberNames(h, {active, pending})` replaced the per-command name lists; every member autocomplete reads `members.ingame_name`.
+- `mergeMembers` was left alone: it never renames (it deletes the dropped row), so it does not go through `renameMember`. `merge-dupes.js` is left for Phase 8 (C2 deletes it).
+- `respondFiltered` covers the plain string lists (season, titles, guild, roster, recruitment, and all the member ones). Autocompletes with their own matching or labels (afkstage, hornrally, newsletter, guildduel dates, help, warn warnings) keep their code.
+- `birthdayCheck`'s Discord-id query joins snapshots for the power rank, so it stays inline.
 
 - `findMemberByName(h, name)`: exact match, `COLLATE NOCASE`, `pending = 0`. Lift it from `warn.js`.
 - Move `findMemberByDiscordId` out of `memberLeaveHandler`. Add `activeMemberNames(h, {includePending})`.

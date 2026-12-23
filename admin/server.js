@@ -9,6 +9,7 @@ const fs = require('fs');
 const { exec } = require('child_process');
 const botConfig = require('../utils/botConfig');
 const db = require('../utils/db');
+const { linkDiscord } = require('../utils/members');
 const { MONTHLY_LAST_DAY } = require('../utils/jobScheduler');
 const auth = require('./auth');
 const { replacePermGroup, PermRuleError } = require('./permissionRules');
@@ -804,20 +805,10 @@ app.put('/api/members/:id', (req, res) => {
     const newName = (req.body.ingame_name || '').trim();
     if (!newName) return res.status(400).json({ error: 'ingame_name is required' });
     try {
-        const member = db.prepare('SELECT * FROM members WHERE id = ?').get(id);
+        const member = db.prepare('SELECT id FROM members WHERE id = ?').get(id);
         if (!member) return res.status(404).json({ error: 'Member not found' });
-        const collision = db.prepare('SELECT id FROM members WHERE ingame_name = ? AND id != ?').get(newName, id);
-        if (collision) {
-            db.mergeMembers(collision.id, id);
-            return res.json({ ok: true, merged: true, into: collision.id });
-        }
-        const now = new Date().toISOString();
-        db.prepare('UPDATE members SET ingame_name = ?, pending = 0 WHERE id = ?').run(newName, id);
-        db.prepare('INSERT INTO member_name_history (member_id, old_name, new_name, changed_at) VALUES (?, ?, ?, ?)')
-            .run(id, member.ingame_name, newName, now);
-        db.prepare("INSERT OR REPLACE INTO name_corrections (ocr_name, correct_name, source) VALUES (?, ?, 'admin')")
-            .run(member.ingame_name.toLowerCase(), newName);
-        res.json({ ok: true });
+        const result = db.renameMember(id, newName, 'admin');
+        res.json(result.merged ? { ok: true, merged: true, into: result.into } : { ok: true });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -833,12 +824,8 @@ app.post('/api/members/:id/link', (req, res) => {
         const discordName = 'discord_name' in req.body
             ? (req.body.discord_name || '').trim() || null
             : (discordId && discordId === member.discord_id ? member.discord_name : null);
-        if (discordId) {
-            const clash = db.prepare('SELECT ingame_name FROM members WHERE discord_id = ? AND id != ?').get(discordId, id);
-            if (clash) return res.status(400).json({ error: `That Discord ID is already linked to ${clash.ingame_name}` });
-        }
-        db.prepare('UPDATE members SET discord_id = ?, discord_name = ? WHERE id = ?').run(discordId, discordName, id);
-        res.json({ ok: true });
+        const { unlinkedFrom } = linkDiscord(db, id, discordId, discordName);
+        res.json({ ok: true, unlinked_from: unlinkedFrom });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }

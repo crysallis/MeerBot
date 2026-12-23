@@ -1,6 +1,7 @@
 const { SlashCommandBuilder, EmbedBuilder, MessageFlags } = require('discord.js');
 const { pickColor } = require('../utils/colors');
 const { enforcePermissions } = require('../utils/permissions');
+const { respondFiltered } = require('../utils/autocomplete');
 const { getTitlePosts, getKnownTitles } = require('../utils/handlers/titlePostHandler');
 
 module.exports = {
@@ -15,10 +16,7 @@ module.exports = {
         ),
 
     async autocomplete(interaction) {
-        const focused = interaction.options.getFocused().toLowerCase();
-        const titles = getKnownTitles();
-        const filtered = titles.filter(t => t.toLowerCase().includes(focused)).slice(0, 25);
-        await interaction.respond(filtered.map(t => ({ name: t, value: t })));
+        await respondFiltered(interaction, getKnownTitles());
     },
 
     async execute(interaction) {

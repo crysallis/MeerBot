@@ -3,22 +3,13 @@ const db = require('../utils/db');
 const { pickColor } = require('../utils/colors');
 const { enforcePermissions } = require('../utils/permissions');
 
-function getMemberByName(name) {
-    return db.prepare('SELECT id, ingame_name FROM members WHERE ingame_name LIKE ?').get(name);
-}
+const { findMemberByName, memberNames } = require('../utils/members');
+const { respondFiltered } = require('../utils/autocomplete');
 
-function getLatestNames() {
-    return db.prepare(`
-        SELECT DISTINCT name FROM member_snapshots
-        WHERE snapshot_id = (SELECT MAX(id) FROM snapshots)
-    `).all().map(r => r.name);
-}
+const getMemberByName = name => findMemberByName(db, name);
 
 async function autocomplete(interaction) {
-    const focused = interaction.options.getFocused().toLowerCase();
-    const names = getLatestNames();
-    const filtered = names.filter(n => n.toLowerCase().includes(focused)).slice(0, 25);
-    await interaction.respond(filtered.map(n => ({ name: n, value: n })));
+    await respondFiltered(interaction, memberNames(db, { active: true }));
 }
 
 module.exports = {
