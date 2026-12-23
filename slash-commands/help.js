@@ -306,51 +306,54 @@ module.exports = {
             return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
         }
 
-        // Top-level list · only commands the caller can run
-        const visible = visibleCommands(interaction);
-        const summaries = {
-            birthday: 'Register · list · remove birthdays',
-            guild: 'power · top · inactive · activeness · growth · nogrowth · status · newcomers · chart · warbands · unlinked',
-            member: 'Look up a member by name or @mention',
-            invasion: 'Ping Homestead to repel an invasion',
-            link: 'Link your Discord to your in-game name',
-            anniversary: 'list · upcoming',
-            remindme: 'Set · list · cancel personal reminders',
-            ping: 'Latency check with a quip',
-            glory: 'Clash of Glory vote · confirm · count',
-            guildduel: 'low · missing · recap · add Guild Duel rows by hand',
-            hornrally: 'list who took part in a Horn Rally or did not',
-            clashfronts: 'signedup · notsigned · remind',
-            warn: 'add · edit · expire · strike · list · report member warnings',
-            scan: 'Trigger a guild scan',
-            rename: 'Rename a member in the database',
-            note: 'Add · view · delete notes on members',
-            pearlbazaar: 'Pearl Bazaar price scan',
-            titles: 'Look up a title, get links to the posts explaining it',
-            promocodes: 'The last 10 promo codes',
-            afkstage: 'Look up an AFK stage, get links to the posts about it',
-            review: 'list · approve · merge · remove · return',
-            afk: 'Set · clear · list AFK status',
-            season: 'add · activate · inactivate · allyadd · allyremove · allylist',
-            recruitment: 'add · list · update · remove prospects',
-            wishlist: 'add · list · remove wishlist items',
-            newsletter: 'note add/list/remove · generate · seed',
-            roster: 'add · remove · transfer guild members',
-        };
-
-        const fields = visible.map(k => {
-            const perm = COMMANDS[k].perm;
-            const tag = showsLabel(perm) ? ` · *${getPerm(perm).label}*` : '';
-            return { name: `/${k}`, value: (summaries[k] || '') + tag };
-        });
-        fields.push({ name: '/help', value: 'You\'re looking at it. Add `command:name` for details.' });
-
         const embed = new EmbedBuilder()
             .setTitle('📖 Meerbot Commands')
             .setColor(pickColor())
-            .setDescription('Use `/help command:name` for details and subcommands.')
-            .addFields(fields);
+            .setDescription(commandListText(visibleCommands(interaction)));
 
         return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
     },
 };
+
+const SUMMARIES = {
+    birthday: 'Register · list · remove birthdays',
+    guild: 'power · top · inactive · activeness · growth · nogrowth · status · newcomers · chart · warbands · unlinked',
+    member: 'Look up a member by name or @mention',
+    invasion: 'Ping Homestead to repel an invasion',
+    link: 'Link your Discord to your in-game name',
+    anniversary: 'list · upcoming',
+    remindme: 'Set · list · cancel personal reminders',
+    ping: 'Latency check with a quip',
+    glory: 'Clash of Glory vote · confirm · count',
+    guildduel: 'low · missing · recap · add Guild Duel rows by hand',
+    hornrally: 'list who took part in a Horn Rally or did not',
+    clashfronts: 'signedup · notsigned · remind',
+    warn: 'add · edit · expire · strike · list · report member warnings',
+    scan: 'Trigger a guild scan',
+    rename: 'Rename a member in the database',
+    note: 'Add · view · delete notes on members',
+    pearlbazaar: 'Pearl Bazaar price scan',
+    titles: 'Look up a title, get links to the posts explaining it',
+    promocodes: 'The last 10 promo codes',
+    afkstage: 'Look up an AFK stage, get links to the posts about it',
+    review: 'list · approve · merge · remove · return',
+    afk: 'Set · clear · list AFK status',
+    season: 'add · activate · inactivate · allyadd · allyremove · allylist',
+    recruitment: 'add · list · update · remove prospects',
+    wishlist: 'add · list · remove wishlist items',
+    newsletter: 'note add/list/remove · generate · seed',
+    roster: 'add · remove · transfer guild members',
+};
+
+function commandListText(visible) {
+    const lines = visible.map(k => {
+        const perm = COMMANDS[k].perm;
+        const tag = showsLabel(perm) ? ` · *${getPerm(perm).label}*` : '';
+        const summary = SUMMARIES[k] ? ` · ${SUMMARIES[k]}` : '';
+        return `**/${k}**${summary}${tag}`;
+    });
+    lines.push('**/help** · you\'re looking at it');
+    return `Use \`/help command:name\` for details and subcommands.\n\n${lines.join('\n')}`;
+}
+
+module.exports.commandListText = commandListText;
