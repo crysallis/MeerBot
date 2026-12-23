@@ -65,6 +65,10 @@ function rememberReply(messageId, entry) {
     replyLookup.set(messageId, entry);
 }
 
+function isAskReply(messageId) {
+    return replyLookup.has(messageId);
+}
+
 function buildCommandsText(commands) {
     return Object.entries(commands).map(([name, info]) => {
         const subs = info.subcommands.map(s => `  - ${s.name} — ${s.desc}`).join('\n');
@@ -374,4 +378,4 @@ async function handleAskReport(reaction, user, client) {
     }
 }
 
-module.exports = { handleAsk, handleAskReport, nonMemberReply, parseAskResponse, isRateLimited, getRecentHistory, recordExchange, rememberReply, isSilencedNonMember, silenceNonMember };
+module.exports = { handleAsk, handleAskReport, isAskReply,nonMemberReply, parseAskResponse, isRateLimited, getRecentHistory, recordExchange, rememberReply, isSilencedNonMember, silenceNonMember };

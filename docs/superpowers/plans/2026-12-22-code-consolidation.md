@@ -179,6 +179,13 @@ Done notes:
 - Add `scripts/lib/withGuild.js`.
 - Delete the obsolete scripts in C2 (you decide on the `show-*-perms` pair). Update README/ARCHITECTURE.
 
+**Done (2026-12-23):**
+- The gate is `utils/handlers/reactionGate.js` (tested). `index.js` lists `{name, claims, run}` per handler. Handlers keep their own user guards and partial guards (a no-op after the gate). Relay edit/delete use `isRelayChannel` at the call site, so the handlers and their tests are unchanged. `messageUpdate` fetches a partial only for the title and AFK stage channels.
+- `utils/titlePosts.js` owns the schema and handle-first helpers; the handler gained `handleTitlePostDelete`. The tests moved to an in-memory DB, retiring the `TEST_` prefix workaround.
+- Promo handler exports `PROMO_CHANNEL_ID`, `messageText` and `saveCodes`; both post handlers export `postFrom`.
+- All 10 remaining Discord scripts use `scripts/lib/withGuild.js`. A live `show-server-structure` run exited 0 on its own in 6s, and a missing token exits 1.
+- Deleted: `show-category-perms` and `show-channel-perms` (checked: `show-server-structure` records the same overwrites and synced flag for every category and channel, plus `everyoneCanView`), `mine-promo-codes`, `merge-dupes`, `audit-warband-roles`, `show-role-members`. `backfill-frop-guild-role` was already gone (A5). Nothing required or ran any of them.
+
 ## Phase 9 · Admin panel (B14, B15, C3)
 
 - **Server:** a final error middleware (UNIQUE becomes 400, everything else 500, no stack traces), `validate*` helpers for text jobs and message reactions, and `discordGet`/`runScript` helpers.

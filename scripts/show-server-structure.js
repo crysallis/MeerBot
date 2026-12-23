@@ -15,19 +15,10 @@
  *
  * Run with:  node scripts/show-server-structure.js
  */
-require('dotenv').config({ path: require('path').join(__dirname, '../.env') });
-
+const { withGuild } = require('./lib/withGuild');
 const fs = require('fs');
 const path = require('path');
-const { Client, GatewayIntentBits, ChannelType, PermissionsBitField } = require('discord.js');
-
-const GUILD_ID = process.env.GUILD_ID;
-const TOKEN = process.env.DISCORD_TOKEN;
-
-if (!GUILD_ID || !TOKEN) {
-    console.error('Missing GUILD_ID or DISCORD_TOKEN in .env');
-    process.exit(1);
-}
+const { GatewayIntentBits, ChannelType, PermissionsBitField } = require('discord.js');
 
 const TYPE_LABEL = {
     [ChannelType.GuildText]: 'text',
@@ -37,8 +28,6 @@ const TYPE_LABEL = {
     [ChannelType.GuildForum]: 'forum',
     [ChannelType.GuildMedia]: 'media',
 };
-
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
 function describeChannel(ch, roleMap, everyone) {
     const overwrites = [...ch.permissionOverwrites.cache.values()];
@@ -73,9 +62,7 @@ function describeChannel(ch, roleMap, everyone) {
     };
 }
 
-client.once('clientReady', async () => {
-    console.log(`Connected as ${client.user.tag}`);
-    const guild = await client.guilds.fetch(GUILD_ID);
+withGuild([GatewayIntentBits.Guilds], async ({ guild }) => {
     const everyone = guild.roles.everyone;
 
     const roles = await guild.roles.fetch();
@@ -109,7 +96,7 @@ client.once('clientReady', async () => {
 
     const json = {
         fetched_at: new Date().toISOString(),
-        guild_id: GUILD_ID,
+        guild_id: guild.id,
         categories: orderedCats,
         uncategorised: orphans,
     };
@@ -118,9 +105,4 @@ client.once('clientReady', async () => {
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     fs.writeFileSync(outPath, JSON.stringify(json, null, 2));
     console.log(`\nWrote ${outPath}`);
-
-    client.destroy();
-    process.exit(0);
 });
-
-client.login(TOKEN);

@@ -253,8 +253,8 @@ over a Discord link if the keeper lacks one, reactivates the keeper (`active = 1
 been marked inactive by a prior scan — matching into an existing name means they're a current
 member), and deletes the dropped row — all in one transaction.
 
-`mergeMembers` is the shared primitive behind `/rename` (merge-on-collision), `/review merge`,
-the admin panel **Members** tab, and the one-shot `scripts/merge-dupes.js`.
+`mergeMembers` is the shared primitive behind `/rename` (merge-on-collision), `/review merge`
+and the admin panel **Members** tab.
 
 ---
 

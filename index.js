@@ -8,18 +8,19 @@ const { handleMessage } = require('./utils/messageReactions');
 const { handleTranslationRole } = require('./utils/handlers/translationRoleHandler');
 const { handleMemberLeave } = require('./utils/handlers/memberLeaveHandler');
 const { handlePromoCode } = require('./utils/handlers/promoCodeHandler');
-const { handleTitlePost, handleTitlePostEdit } = require('./utils/handlers/titlePostHandler');
-const { handleAfkStagePost, handleAfkStageEdit, handleAfkStageDelete } = require('./utils/handlers/afkStagePostHandler');
-const { handleTranslationRelay, handleTranslationReactionSync, handleTranslationEditSync, handleTranslationDeleteSync } = require('./utils/handlers/translationRelayHandler');
+const { handleTitlePost, handleTitlePostEdit, handleTitlePostDelete, isTitleThreadMessage } = require('./utils/handlers/titlePostHandler');
+const { AFK_STAGES_CHANNEL_ID, handleAfkStagePost, handleAfkStageEdit, handleAfkStageDelete } = require('./utils/handlers/afkStagePostHandler');
+const { isRelayChannel, handleTranslationRelay, handleTranslationReactionSync, handleTranslationEditSync, handleTranslationDeleteSync } = require('./utils/handlers/translationRelayHandler');
+const { dispatchReaction } = require('./utils/handlers/reactionGate');
 const { handleTransferButton } = require('./utils/handlers/transferButtonHandler');
 const { handleGloryctaReactionGuard } = require('./utils/handlers/gloryctaReactionGuard');
 const { handleGloryctaCancelButton } = require('./utils/handlers/gloryctaCancelButtonHandler');
 const { handleWarnStrikeButton } = require('./utils/handlers/warnStrikeButtonHandler');
-const { handleAsk, handleAskReport } = require('./utils/handlers/askHandler');
+const { handleAsk, handleAskReport, isAskReply } = require('./utils/handlers/askHandler');
 const { handleCheckinReaction, resolveCheckinReply, postCheckinRelayAndConfirm } = require('./utils/handlers/checkinResponseHandler');
 const { rateLimit } = require('./config');
 
-require('./utils/db');
+const db = require('./utils/db');
 
 const token = process.env.DISCORD_TOKEN;
 
@@ -107,44 +108,47 @@ client.on('messageCreate', message => {
       .catch(err => console.error('[Checkin] Failed to post relay/confirm for reply:', err.message));
   }
 });
-client.on('messageReactionAdd', (reaction, user) => {
-  handleTranslationReactionSync(reaction, user, client, true).catch(err => console.error('[TranslationRelay] Reaction sync (add) unhandled error:', err));
-  handleGloryctaReactionGuard(reaction, user, client).catch(err => console.error('[Glorycta] Reaction guard unhandled error:', err));
-  handleAskReport(reaction, user, client).catch(err => console.error('[AskHandler] Report handler unhandled error:', err));
-  handleCheckinReaction(reaction, user, client).catch(err => console.error('[Checkin] Reaction handler unhandled error:', err));
+const relayReactionSync = isAdd => ({
+  name: 'TranslationRelay',
+  claims: r => isRelayChannel(r.message.channelId),
+  run: (r, user) => handleTranslationReactionSync(r, user, client, isAdd),
 });
-client.on('messageReactionRemove', (reaction, user) => {
-  handleTranslationReactionSync(reaction, user, client, false).catch(err => console.error('[TranslationRelay] Reaction sync (remove) unhandled error:', err));
-});
+const REACTION_ADD_HANDLERS = [
+  relayReactionSync(true),
+  { name: 'Glorycta', claims: r => Boolean(db.getGloryctaPollByMessageId(r.message.id)), run: (r, user) => handleGloryctaReactionGuard(r, user, client) },
+  { name: 'AskHandler', claims: r => isAskReply(r.message.id), run: (r, user) => handleAskReport(r, user, client) },
+  { name: 'Checkin', claims: r => Boolean(db.getOpenCheckinByMessageId(r.message.id)), run: (r, user) => handleCheckinReaction(r, user, client) },
+];
+const REACTION_REMOVE_HANDLERS = [relayReactionSync(false)];
+
+client.on('messageReactionAdd', (reaction, user) => dispatchReaction(reaction, user, REACTION_ADD_HANDLERS));
+client.on('messageReactionRemove', (reaction, user) => dispatchReaction(reaction, user, REACTION_REMOVE_HANDLERS));
+
 client.on('messageUpdate', async (oldMessage, newMessage) => {
-  // partials: [Partials.Message] means newMessage can arrive uncached (author undefined,
-  // content unavailable). Fetch it rather than silently dropping the edit -- mirrors the
-  // existing precedent in handleTranslationReactionSync (Task 3), which fetches partial
-  // reactions instead of discarding them. A fetch failure (e.g. message since deleted)
-  // still bails out, same as before.
+  // A partial newMessage means oldMessage was uncached too, which relay edit sync skips
+  // below (its content can't be compared), so only the indexed post channels need the fetch.
   if (newMessage.partial) {
+    if (!isTitleThreadMessage(newMessage) && newMessage.channelId !== AFK_STAGES_CHANNEL_ID) return;
     try {
       newMessage = await newMessage.fetch();
     } catch (err) {
-      console.error('[TranslationRelay] Failed to fetch partial message for edit sync:', err.message);
+      console.error('[messageUpdate] Failed to fetch partial message:', err.message);
       return;
     }
   }
-  // Discord also fires messageUpdate ~1s after link-embed unfurl with identical content --
-  // skip those so an edit sync isn't triggered (and Claude isn't re-billed) for a no-op edit.
-  // When oldMessage itself is partial, its content can't be compared reliably at all (may
-  // be missing/stale) -- treat that case as "skip" too, rather than falling through to a
-  // real re-translation for what's likely just another no-op embed-load update.
   safe('TitlePost', () => handleTitlePostEdit(newMessage));
   safe('AfkStage', () => handleAfkStageEdit(newMessage));
+  // Discord also fires messageUpdate ~1s after a link embed unfurls, with identical content:
+  // skip those (and any edit whose old content is unknown) so Claude is not re-billed.
   if (oldMessage?.partial || oldMessage?.content === newMessage.content) return;
+  if (!isRelayChannel(newMessage.channelId)) return;
   safe('TranslationRelay edit sync', () => handleTranslationEditSync(newMessage, client));
 });
 client.on('messageDelete', message => {
-  // message.id is always present even when the message arrives partial (uncached) -- and
-  // a deleted message can't be fetched from the API anyway, so there's nothing to fetch
-  // here unlike the messageUpdate case above.
+  // A deleted message cannot be fetched, but even a partial one carries id and channelId.
   safe('AfkStage', () => handleAfkStageDelete(message));
+  safe('TitlePost', () => handleTitlePostDelete(message));
+  if (!isRelayChannel(message.channelId)) return;
   safe('TranslationRelay delete sync', () => handleTranslationDeleteSync(message, client));
 });
 client.on('guildMemberUpdate', (oldMember, newMember) => handleTranslationRole(oldMember, newMember, client));

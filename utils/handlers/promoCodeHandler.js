@@ -28,34 +28,33 @@ function extractCodes(text) {
     return [...codes];
 }
 
-const insertCode = db.prepare(
-    `INSERT OR IGNORE INTO promo_codes (code, posted_at, message_id) VALUES (?, ?, ?)`
-);
-
-function handlePromoCode(message) {
-    if (message.channelId !== PROMO_CHANNEL_ID) return;
-
-    const postedAt  = message.createdAt.toISOString();
-    const messageId = message.id;
-
+function messageText(message) {
     const parts = [message.content || ''];
-    for (const e of message.embeds) {
+    for (const e of message.embeds ?? []) {
         if (e.title)       parts.push(e.title);
         if (e.description) parts.push(e.description);
         for (const f of (e.fields ?? [])) parts.push(f.value);
     }
-    const fullText = parts.join('\n');
+    return parts.join('\n');
+}
 
-    const codes = extractCodes(fullText);
-    let savedAny = false;
-    for (const code of codes) {
-        const result = insertCode.run(code, postedAt, messageId);
-        if (result.changes > 0) {
-            console.log(`[PromoCode] Saved new code: ${code}`);
-            savedAny = true;
-        }
-    }
-    if (savedAny) {
+const insertCode = db.prepare(
+    `INSERT OR IGNORE INTO promo_codes (code, posted_at, message_id) VALUES (?, ?, ?)`
+);
+
+// Returns the codes that were new. A code already saved keeps its first posted_at.
+function saveCodes(message, codes) {
+    const postedAt = message.createdAt.toISOString();
+    return codes.filter(code => insertCode.run(code, postedAt, message.id).changes > 0);
+}
+
+function handlePromoCode(message) {
+    if (message.channelId !== PROMO_CHANNEL_ID) return;
+
+    const codes = extractCodes(messageText(message));
+    const saved = saveCodes(message, codes);
+    for (const code of saved) console.log(`[PromoCode] Saved new code: ${code}`);
+    if (saved.length) {
         message.react('💾').catch(() => {});
     } else if (codes.length > 0) {
         message.react('🔁').catch(() => {});
@@ -68,4 +67,4 @@ function getRecentCodes(limit = 10) {
     ).all(limit);
 }
 
-module.exports = { handlePromoCode, getRecentCodes, extractCodes };
+module.exports = { PROMO_CHANNEL_ID, handlePromoCode, getRecentCodes, extractCodes, messageText, saveCodes };

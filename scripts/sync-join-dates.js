@@ -5,27 +5,11 @@
  *
  *   node scripts/sync-join-dates.js
  */
-require('dotenv').config({ path: require('path').join(__dirname, '../.env') });
-
-const { Client, GatewayIntentBits } = require('discord.js');
+const { withGuild } = require('./lib/withGuild');
+const { GatewayIntentBits } = require('discord.js');
 const db = require('../utils/db');
 
-const GUILD_ID = process.env.GUILD_ID;
-const TOKEN = process.env.DISCORD_TOKEN;
-
-if (!GUILD_ID || !TOKEN) {
-    console.error('Missing GUILD_ID or DISCORD_TOKEN in .env');
-    process.exit(1);
-}
-
-const client = new Client({
-    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers],
-});
-
-client.once('clientReady', async () => {
-    console.log(`Connected as ${client.user.tag}`);
-
-    const guild = await client.guilds.fetch(GUILD_ID);
+withGuild([GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers], async ({ guild }) => {
     const discordMembers = await guild.members.fetch();
 
     console.log(`Fetched ${discordMembers.size} Discord server members.\n`);
@@ -69,10 +53,4 @@ client.once('clientReady', async () => {
     }
 
     console.log(`\nDone. Updated: ${updated}  Already correct: ${already_good}  Not in server: ${not_in_server}`);
-
-    client.destroy();
-    db.close();
-    process.exit(0);
-});
-
-client.login(TOKEN);
+}).finally(() => db.close());

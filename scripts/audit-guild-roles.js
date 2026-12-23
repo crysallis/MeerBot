@@ -16,13 +16,9 @@
  *
  * Run with:  node scripts/audit-guild-roles.js
  */
-require('dotenv').config({ path: require('path').join(__dirname, '../.env') });
-
-const { Client, GatewayIntentBits } = require('discord.js');
+const { withGuild } = require('./lib/withGuild');
+const { GatewayIntentBits } = require('discord.js');
 const db = require('../utils/db');
-
-const GUILD_ID = process.env.GUILD_ID;
-const TOKEN = process.env.DISCORD_TOKEN;
 
 const guildRoleId = name => db.getGuilds().find(g => g.name === name)?.guild_role_id;
 const RIFFRAFF_GUILD_ROLE_ID = guildRoleId('RKF RiffRaff');
@@ -40,16 +36,7 @@ const FROP_WARBAND_ROLES = {
     '1482484067965599846': 'Penguins',
 };
 
-if (!GUILD_ID || !TOKEN) {
-    console.error('Missing GUILD_ID or DISCORD_TOKEN in .env');
-    process.exit(1);
-}
-
-const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
-
-client.once('clientReady', async () => {
-    console.log(`Connected as ${client.user.tag}`);
-    const guild = await client.guilds.fetch(GUILD_ID);
+withGuild([GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers], async ({ guild }) => {
     await guild.members.fetch(); // populate role caches
 
     const mismatches = [];
@@ -85,9 +72,4 @@ client.once('clientReady', async () => {
             console.log(`    ${mm.issue}`);
         }
     }
-
-    client.destroy();
-    process.exit(0);
 });
-
-client.login(TOKEN);

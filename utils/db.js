@@ -3,6 +3,7 @@ const path = require('path');
 const registry = require('./guildRegistry');
 const { ensureGuildSchema, seedKnownGuilds } = registry;
 const { ensureAfkStageSchema } = require('./afkStages');
+const { ensureTitlePostSchema } = require('./titlePosts');
 const { loadInactiveRows } = require('./inactivity');
 
 const dbPath = process.env.GUILD_DB_PATH || path.join(__dirname, '../../AFKDataMining/guild.db');
@@ -485,20 +486,10 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_checkin_message ON member_checkin_dms(dm_message_id);
   CREATE INDEX IF NOT EXISTS idx_checkin_member_status ON member_checkin_dms(member_id, status);
-
-  CREATE TABLE IF NOT EXISTS title_posts (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    title       TEXT NOT NULL,
-    message_id  TEXT NOT NULL UNIQUE,
-    thread_id   TEXT NOT NULL,
-    message_url TEXT NOT NULL,
-    posted_by   TEXT,
-    posted_at   TEXT NOT NULL
-  );
-  CREATE INDEX IF NOT EXISTS idx_title_posts_title ON title_posts(title);
 `);
 
 ensureAfkStageSchema(db);
+ensureTitlePostSchema(db);
 
 // translation_relay_messages may already exist (shipped pre-batching) without the
 // batch_message_ids/last_line_text columns · SQLite has no ADD COLUMN IF NOT

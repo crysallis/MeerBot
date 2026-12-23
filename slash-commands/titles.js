@@ -2,7 +2,8 @@ const { SlashCommandBuilder, EmbedBuilder, MessageFlags } = require('discord.js'
 const { pickColor } = require('../utils/colors');
 const { enforcePermissions } = require('../utils/permissions');
 const { respondFiltered } = require('../utils/autocomplete');
-const { getTitlePosts, getKnownTitles } = require('../utils/handlers/titlePostHandler');
+const db = require('../utils/db');
+const { getTitlePosts, getKnownTitles } = require('../utils/titlePosts');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -16,14 +17,14 @@ module.exports = {
         ),
 
     async autocomplete(interaction) {
-        await respondFiltered(interaction, getKnownTitles());
+        await respondFiltered(interaction, getKnownTitles(db));
     },
 
     async execute(interaction) {
         if (!(await enforcePermissions(interaction, 'titles', null))) return;
 
         const titleName = interaction.options.getString('titlename');
-        const posts = getTitlePosts(titleName);
+        const posts = getTitlePosts(db, titleName);
 
         if (posts.length === 0) {
             return interaction.reply({

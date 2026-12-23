@@ -5,19 +5,10 @@
  *
  * Run with:  node scripts/list-channels.js
  */
-require('dotenv').config({ path: require('path').join(__dirname, '../.env') });
-
+const { withGuild } = require('./lib/withGuild');
 const fs = require('fs');
 const path = require('path');
-const { Client, GatewayIntentBits, ChannelType } = require('discord.js');
-
-const GUILD_ID = process.env.GUILD_ID;
-const TOKEN = process.env.DISCORD_TOKEN;
-
-if (!GUILD_ID || !TOKEN) {
-    console.error('Missing GUILD_ID or DISCORD_TOKEN in .env');
-    process.exit(1);
-}
+const { GatewayIntentBits, ChannelType } = require('discord.js');
 
 const TYPE_LABEL = {
     [ChannelType.GuildText]: 'text',
@@ -29,11 +20,7 @@ const TYPE_LABEL = {
     [ChannelType.GuildMedia]: 'media',
 };
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
-
-client.once('clientReady', async () => {
-    console.log(`Connected as ${client.user.tag}`);
-    const guild = await client.guilds.fetch(GUILD_ID);
+withGuild([GatewayIntentBits.Guilds], async ({ guild }) => {
     const channels = await guild.channels.fetch();
 
     // Group by category for nicer output
@@ -68,7 +55,7 @@ client.once('clientReady', async () => {
     // JSON output
     const json = {
         fetched_at: new Date().toISOString(),
-        guild_id: GUILD_ID,
+        guild_id: guild.id,
         categories: orderedCats.map(c => ({
             name: c.name,
             channels: c.items.map(({ id, name, type }) => ({ id, name, type })),
@@ -94,9 +81,4 @@ client.once('clientReady', async () => {
         console.log('**(no category)**');
         for (const item of orphans) console.log(`- \`${item.id}\` · ${item.name} (${item.type})`);
     }
-
-    client.destroy();
-    process.exit(0);
 });
-
-client.login(TOKEN);

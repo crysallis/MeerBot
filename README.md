@@ -301,7 +301,13 @@ MeerBot/
                                 by recorded eligibility, not a live role re-check, so
                                 the DM'd set and the clickable set can never diverge.
     scripts/
-        merge-dupes.js          One-shot cleanup that collapses OCR phantom duplicate members.
+        lib/withGuild.js        Shared by every Discord script: loads .env before utils/db,
+                                connects, fetches the guild, always disconnects, exits
+                                non-zero on failure. Also fetchAllMessages (oldest first).
+        backfill-*.js           Re-runnable backfills for promo codes, title posts and AFK
+                                stage posts, saving through the same helpers as the handlers.
+        show-server-structure.js  Category > channel > role overwrite snapshot to
+                                data/discord-structure.json (admin Server Structure tab).
         sync-join-dates.js      Moves first_seen back to the Discord join date when earlier
                                 (part of npm run refresh, re-runnable).
         list-channels.js        Fetch all guild channels and dump to data/discord-channels.json.

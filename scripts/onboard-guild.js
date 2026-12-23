@@ -8,17 +8,14 @@
  * Run with:  node scripts/onboard-guild.js --name Bulls --leader-role "Bull Boss" --emoji 🐂
  *            node scripts/onboard-guild.js --name Bulls --leader-role "Bull Boss" --emoji 🐂 --apply
  */
-require('dotenv').config({ path: require('path').join(__dirname, '../.env') });
-
+const { withGuild } = require('./lib/withGuild');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { Client, GatewayIntentBits } = require('discord.js');
+const { GatewayIntentBits } = require('discord.js');
 const db = require('../utils/db');
 const { runOnboarding } = require('../utils/guildOnboarding');
 const { makeDiscordAdapter } = require('../utils/guildOnboardingDiscord');
 
-const GUILD_ID = process.env.GUILD_ID;
-const TOKEN = process.env.DISCORD_TOKEN;
 const APPLY = process.argv.includes('--apply');
 
 function flag(name) {
@@ -34,10 +31,6 @@ if (!name || !leaderRoleName || !emoji) {
     console.error('Usage: node scripts/onboard-guild.js --name <Name> --leader-role <Role name> --emoji <emoji> [--apply]');
     process.exit(1);
 }
-if (!GUILD_ID || !TOKEN) {
-    console.error('Missing GUILD_ID or DISCORD_TOKEN in .env');
-    process.exit(1);
-}
 
 function refreshSnapshots() {
     for (const script of ['show-server-structure.js', 'list-roles.js']) {
@@ -49,33 +42,20 @@ function refreshSnapshots() {
     }
 }
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
-
-client.once('clientReady', async () => {
-    console.log(`Connected as ${client.user.tag}`);
-    console.log(APPLY ? '*** APPLY MODE: roles, channels and permissions will be created ***'
-        : 'Dry run: nothing will be created or changed (pass --apply to apply)');
-
-    let result;
-    try {
-        const guild = await client.guilds.fetch(GUILD_ID);
-        result = await runOnboarding({
+(async () => {
+    const result = await withGuild([GatewayIntentBits.Guilds], async ({ guild }) => {
+        console.log(APPLY ? '*** APPLY MODE: roles, channels and permissions will be created ***'
+            : 'Dry run: nothing will be created or changed (pass --apply to apply)');
+        return runOnboarding({
             input: { name, leaderRoleName, emoji },
             discord: makeDiscordAdapter(guild),
             h: db,
             apply: APPLY,
             log: line => console.log(line),
         });
-    } catch (err) {
-        console.error(`Failed: ${err.message}`);
-        result = { ok: false, warnings: [] };
-    }
+    }) ?? { ok: false, warnings: [] };
 
     for (const w of result.warnings) console.warn(`Warning: ${w}`);
-    await client.destroy();
-
     if (result.ok && APPLY) refreshSnapshots();
     process.exitCode = result.ok ? 0 : 1;
-});
-
-client.login(TOKEN);
+})();

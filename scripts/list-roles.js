@@ -5,25 +5,12 @@
  *
  * Run with:  node scripts/list-roles.js
  */
-require('dotenv').config({ path: require('path').join(__dirname, '../.env') });
-
+const { withGuild } = require('./lib/withGuild');
 const fs = require('fs');
 const path = require('path');
-const { Client, GatewayIntentBits } = require('discord.js');
+const { GatewayIntentBits } = require('discord.js');
 
-const GUILD_ID = process.env.GUILD_ID;
-const TOKEN = process.env.DISCORD_TOKEN;
-
-if (!GUILD_ID || !TOKEN) {
-    console.error('Missing GUILD_ID or DISCORD_TOKEN in .env');
-    process.exit(1);
-}
-
-const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
-
-client.once('clientReady', async () => {
-    console.log(`Connected as ${client.user.tag}`);
-    const guild = await client.guilds.fetch(GUILD_ID);
+withGuild([GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers], async ({ guild }) => {
     await guild.members.fetch(); // populate role member caches
     const roles = await guild.roles.fetch();
 
@@ -42,7 +29,7 @@ client.once('clientReady', async () => {
 
     const json = {
         fetched_at: new Date().toISOString(),
-        guild_id: GUILD_ID,
+        guild_id: guild.id,
         roles: list,
     };
     const outPath = path.join(__dirname, '..', 'data', 'discord-roles.json');
@@ -62,9 +49,4 @@ client.once('clientReady', async () => {
         const safeName = r.name.replace(/[|`\\]/g, '\\$&');
         console.log(`| \`${r.id}\` | ${safeName} | ${r.member_count} | ${notes || '-'} |`);
     }
-
-    client.destroy();
-    process.exit(0);
 });
-
-client.login(TOKEN);

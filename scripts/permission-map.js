@@ -1,10 +1,7 @@
-require('dotenv').config({ path: require('path').join(__dirname, '../.env') });
+const { withGuild } = require('./lib/withGuild');
 const fs = require('fs');
 const path = require('path');
-const { Client, GatewayIntentBits, ChannelType, PermissionFlagsBits } = require('discord.js');
-
-const GUILD_ID = process.env.GUILD_ID;
-const TOKEN = process.env.DISCORD_TOKEN;
+const { GatewayIntentBits, ChannelType, PermissionFlagsBits } = require('discord.js');
 
 const SKIP_ROLES = new Set(['Dyno', 'Meerbot', 'Interaction Bot', 'IFTTT', 'Server Booster', '@everyone']);
 
@@ -48,10 +45,7 @@ const PERM_GROUPS = {
     CreateInstantInvite: 'Invite',
 };
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
-
-client.once('clientReady', async () => {
-    const guild = await client.guilds.fetch(GUILD_ID);
+withGuild([GatewayIntentBits.Guilds], async ({ guild }) => {
     const channels = await guild.channels.fetch();
     const roles = await guild.roles.fetch();
 
@@ -235,9 +229,4 @@ client.once('clientReady', async () => {
     fs.writeFileSync(mermaidPath, mermaidOut);
     console.log(`Wrote ${mermaidPath}`);
     console.log('\n--- MERMAID ---\n' + mermaidOut);
-
-    client.destroy();
-    process.exit(0);
 });
-
-client.login(TOKEN);

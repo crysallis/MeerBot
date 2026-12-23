@@ -33,4 +33,4 @@ function handleAfkStageDelete(message, h = realDb()) {
     stages.removePost(h, message.id);
 }
 
-module.exports = { AFK_STAGES_CHANNEL_ID, handleAfkStagePost, handleAfkStageEdit, handleAfkStageDelete };
+module.exports = { AFK_STAGES_CHANNEL_ID, postFrom, handleAfkStagePost, handleAfkStageEdit, handleAfkStageDelete };

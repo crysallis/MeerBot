@@ -52,6 +52,12 @@ async function getOrCreateWebhook(channelRow, channel) {
 // A webhook can only edit or delete its own messages, so once Discord has deleted it the copies
 // it sent are unreachable and retrying with a new webhook cannot help edit or delete sync.
 // Forgetting it here lets the next relay recreate it instead of failing on the stale credentials.
+// Every relay row, source or copy, lives in a relay channel, so this cheap indexed
+// lookup gates the json_each scan in getRelayMessageByMessageId.
+function isRelayChannel(channelId) {
+    return Boolean(channelId && db.getRelayChannelByChannelId(channelId));
+}
+
 function forgetDeadWebhook(channelRow, err) {
     if (err?.code !== 10015 || !channelRow) return false;
     db.setRelayChannelWebhook(channelRow.id, null, null);
@@ -589,4 +595,4 @@ async function handleTranslationDeleteSync(message, client) {
     });
 }
 
-module.exports = { forgetDeadWebhook, handleTranslationRelay, processTranslationRelay, stripCodeFence, parseTranslationJson, truncateQuote, takeBatch, openBatches, callClaude, handleTranslationReactionSync, handleTranslationEditSync, handleTranslationDeleteSync, rebuildBatchAfterChange, resyncRelayGroup, enqueueRelay, relayQueues };
+module.exports = { isRelayChannel, forgetDeadWebhook,handleTranslationRelay, processTranslationRelay, stripCodeFence, parseTranslationJson, truncateQuote, takeBatch, openBatches, callClaude, handleTranslationReactionSync, handleTranslationEditSync, handleTranslationDeleteSync, rebuildBatchAfterChange, resyncRelayGroup, enqueueRelay, relayQueues };
