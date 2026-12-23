@@ -1,6 +1,5 @@
 require('dotenv').config();
-const fs = require('fs');
-const path = require('path');
+const { commandFiles } = require('./utils/commandFiles');
 const { Client, GatewayIntentBits, Partials, MessageFlags, ActivityType } = require('discord.js');
 const { initJobScheduler } = require('./utils/jobScheduler');
 const { logCommand } = require('./utils/commandLogger');
@@ -55,10 +54,9 @@ const client = new Client({
 
 client.slashCommands = new Map();
 
-const slashPath = path.join(__dirname, 'slash-commands');
-for (const file of fs.readdirSync(slashPath).filter(f => f.endsWith('.js') && !f.endsWith('.test.js'))) {
+for (const file of commandFiles()) {
   try {
-    const cmd = require(path.join(slashPath, file));
+    const cmd = require(file);
     if (cmd?.data && typeof cmd.execute === 'function') {
       client.slashCommands.set(cmd.data.name, cmd);
       console.log(`Loaded: ${cmd.data.name}`);

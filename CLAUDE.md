@@ -17,7 +17,7 @@ Project knowledge: `afkdatamining` wing (rooms: status, src, decisions, gotchas,
 
 Non-trivial features are designed via `docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md` (brainstormed design doc) then `docs/superpowers/plans/YYYY-MM-DD-<topic>.md` (task-by-task implementation plan) before code changes · check both directories for prior/related work before starting a new feature, since a spec or plan may already exist.
 
-discord.js v14 · better-sqlite3 · PM2 · Node.js · test suite: `npm test` (`node --test`, 572 tests covering permissions, translation relay, ask handler, job scheduling, glory reaction guard, and more)
+discord.js v14 · better-sqlite3 · PM2 · Node.js · test suite: `npm test` (`node --test`, 574 tests covering permissions, translation relay, ask handler, job scheduling, glory reaction guard, and more)
 
 Companion to `C:\vscode\AFKDataMining`. Reads the shared guild DB.
 See global context at `C:\Users\crysa\.claude\CLAUDE.md`.

@@ -1,7 +1,6 @@
 require('dotenv').config();
-const fs = require('fs');
-const path = require('path');
 const { REST, Routes } = require('discord.js');
+const { commandFiles } = require('./utils/commandFiles');
 
 async function registerCommands() {
   const token = process.env.DISCORD_TOKEN;
@@ -13,14 +12,10 @@ async function registerCommands() {
   }
 
   const commands = [];
-  const commandsPath = path.join(__dirname, 'slash-commands');
-  if (fs.existsSync(commandsPath)) {
-    const files = fs.readdirSync(commandsPath).filter(f => f.endsWith('.js'));
-    for (const file of files) {
-      const cmd = require(path.join(commandsPath, file));
-      if (cmd && cmd.data && typeof cmd.data.toJSON === 'function') {
-        commands.push(cmd.data.toJSON());
-      }
+  for (const file of commandFiles()) {
+    const cmd = require(file);
+    if (cmd && cmd.data && typeof cmd.data.toJSON === 'function') {
+      commands.push(cmd.data.toJSON());
     }
   }
 

@@ -12,6 +12,7 @@ const db = require('../utils/db');
 const { MONTHLY_LAST_DAY } = require('../utils/jobScheduler');
 const auth = require('./auth');
 const { replacePermGroup, PermRuleError } = require('./permissionRules');
+const { commandFiles } = require('../utils/commandFiles');
 
 const VALID_PATTERN_TYPES  = ['contains', 'exact', 'regex', 'mention'];
 const VALID_RESPONSE_TYPES = ['reply', 'message', 'emoji', 'dm'];
@@ -158,13 +159,11 @@ app.get('/api/channels', async (req, res) => {
 
 // GET /api/commands — derive command+subcommand map from slash-command files
 app.get('/api/commands', (req, res) => {
-    const dir = path.join(__dirname, '../slash-commands');
     const result = {};
     try {
-        const files = fs.readdirSync(dir).filter(f => f.endsWith('.js'));
-        for (const file of files) {
+        for (const file of commandFiles()) {
             try {
-                const mod = require(path.join(dir, file));
+                const mod = require(file);
                 if (!mod.data) continue;
                 const json = mod.data.toJSON();
                 result[json.name] = (json.options || [])

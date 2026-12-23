@@ -6,8 +6,7 @@ require('dotenv').config();
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs');
-const path = require('path');
+const { commandFiles } = require('./utils/commandFiles');
 
 // Intercept setInterval to unref its timers. The session store (better-sqlite3-session-store)
 // sets up an interval for clearing expired sessions that never gets unref'd, keeping the
@@ -22,12 +21,11 @@ global.setInterval = function(...args) {
 };
 
 test('every slash command file exports a valid {data, execute} shape', () => {
-  const slashPath = path.join(__dirname, 'slash-commands');
-  const files = fs.readdirSync(slashPath).filter(f => f.endsWith('.js') && !f.endsWith('.test.js'));
+  const files = commandFiles();
   assert.ok(files.length > 0, 'expected at least one slash command file');
 
   for (const file of files) {
-    const cmd = require(path.join(slashPath, file));
+    const cmd = require(file);
     assert.ok(cmd?.data, `${file}: missing "data" export`);
     assert.equal(typeof cmd.data.name, 'string', `${file}: data.name must be a string`);
     assert.equal(typeof cmd.execute, 'function', `${file}: missing "execute" function export`);
