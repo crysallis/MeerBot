@@ -262,12 +262,21 @@ app.get('/api/presence', (req, res) => {
 
 // SPA fallback · rate-limited to satisfy static-analysis tools
 app.use(rateLimit({ windowMs: 60 * 1000, max: 300 }));
-app.get('*', (req, res) => {
+app.get('/{*splat}', (req, res) => {
     res.sendFile(path.join(__dirname, 'dist', 'index.html'));
 });
 
+app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Request body is not valid JSON' });
+    console.error(`[stats] ${req.method} ${req.path} failed:`, err.stack || err);
+    res.status(500).json({ error: 'Something went wrong' });
+});
+
 if (require.main === module) {
-    app.listen(PORT, '127.0.0.1', () => {
+    app.listen(PORT, '127.0.0.1', err => {
+        if (err) throw err;
         console.log(`[stats] Server running on http://127.0.0.1:${PORT}`);
     });
 }
+module.exports = { app };

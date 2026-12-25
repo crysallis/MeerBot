@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
-const { badRequest, unique, wrap, errorHandler } = require('./errors');
+const { badRequest, unique, errorHandler } = require('./errors');
 
 async function serve(register) {
     const app = express();
@@ -29,8 +29,8 @@ test('a sync throw is a JSON 500 with the message and no stack', quiet(async () 
     assert.doesNotMatch(r.text, /at .*\.js:\d+/);
 }));
 
-test('wrap sends an async rejection to the error handler', quiet(async () => {
-    const r = await serve(app => app.get('/x', wrap(async () => { throw new Error('later'); })));
+test('an async rejection reaches the error handler without a wrapper', quiet(async () => {
+    const r = await serve(app => app.get('/x', async () => { throw new Error('later'); }));
     assert.equal(r.status, 500);
     assert.equal(r.data.error, 'later');
 }));

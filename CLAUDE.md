@@ -25,7 +25,7 @@ Keeping it small: a new file, command or table gets ONE short line here (only if
 
 ## Stack, tests, release
 
-discord.js v14 · better-sqlite3 (WAL) · Express 4 · Vite + Tailwind v4 + DaisyUI v5 (admin and stats sites) · PM2 · Node 24 LTS (installed from the nodejs.org MSI; no nvm, an nvm-windows attempt once removed Node)
+discord.js v14 · better-sqlite3 (WAL) · Express 5 · Vite + Tailwind v4 + DaisyUI v5 (admin and stats sites) · PM2 · Node 24 LTS (installed from the nodejs.org MSI; no nvm, an nvm-windows attempt once removed Node)
 
 - **Tests:** `npm test` (`node --test --test-global-setup=./test/setup.mjs`). The global setup copies the source DB (`TEST_SOURCE_DB`, else `GUILD_DB_PATH`, else `../AFKDataMining/guild.db`) to a temp file with `VACUUM INTO`, blanks relay webhook credentials, sets placeholder `ANTHROPIC_API_KEY`/`DISCORD_TOKEN`, and deletes the copy afterwards, so the suite never touches the live DB, Claude or Discord (`test/isolation.test.js` guards this). One file: `npm test -- path/to/file.test.js`. Never bare `node --test file`, which skips the setup and hits the live DB. It must be `--test-global-setup`, not `--import` (on Node 24 `--import` runs only in each child).
 - **Judge tests on the exit code**, never through a pipe to grep or tail.
@@ -110,7 +110,7 @@ Rules that silently break things when missed. Full background for each is in ARC
 
 **Handlers (`utils/handlers/`):** scheduled: `afkExpiry`, `anniversaryCheck`, `weeklySummary`, `scanReminder`, `birthdayCheck` · events: `translationRelayHandler` (relay, batching, chunking, reaction/edit/delete sync), `askHandler` + `askCapabilities` (DM and @mention bot), `checkinResponseHandler`, `promoCodeHandler`, `titlePostHandler`, `afkStagePostHandler`, `translationRoleHandler`, `memberLeaveHandler`, `reactionGate` (claims before fetching partials) · buttons: `transferButtonHandler`, `gloryctaCancelButtonHandler`, `warnStrikeButtonHandler` · `gloryctaReactionGuard`
 
-**Admin (`admin/`):** `server.js` routes (`wrap`, `errorHandler` from `errors.js`, checks in `validate.js`) · `auth.js` OAuth, tiers, CSRF, `OPERATIONS`, audit · `permissionRules.js` · `src/` Vite app (`main.js`, one module per tab, `utils.js` `api`/`act`, `chipPicker.js`) · `REMOTE_ACCESS.md` Cloudflare tunnel setup
+**Admin (`admin/`):** `server.js` routes (`errorHandler` from `errors.js`; Express 5 catches async rejections and leaves `req.body` undefined on a bodyless request, so a middleware defaults it to `{}`; SPA fallback is `/{*splat}`, checks in `validate.js`) · `auth.js` OAuth, tiers, CSRF, `OPERATIONS`, audit · `permissionRules.js` · `src/` Vite app (`main.js`, one module per tab, `utils.js` `api`/`act`, `chipPicker.js`) · `REMOTE_ACCESS.md` Cloudflare tunnel setup
 
 **Stats (`stats/`):** `server.js` + `auth.js` (RiffRaff + Black Bulls only) · `src/` Vite app, charts in `src/charts/` · **Shared frontend:** `shared/theme.css`, `shared/themes/*.css`, `shared/themes.js`, `shared/dom.js`
 

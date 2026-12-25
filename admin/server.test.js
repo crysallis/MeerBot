@@ -134,3 +134,15 @@ test('a reaction update keeps fields it does not send, and only one mention rule
         db.prepare('DELETE FROM message_reactions WHERE id = ?').run(made.data.id);
     }
 });
+
+test('a POST with no body is a 400 from validation, not a 500 from a missing req.body', async () => {
+    const res = await fetch(base + '/api/warbands', { method: 'POST' });
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).error, 'Warband name required');
+});
+
+test('a deep link outside /api serves the app page', async () => {
+    const res = await fetch(base + '/some/deep/link');
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type'), /text\/html/);
+});

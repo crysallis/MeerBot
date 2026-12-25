@@ -34,15 +34,6 @@ function asBadRequest(fn) {
     }
 }
 
-const wrap = fn => (req, res, next) => {
-    try {
-        const result = fn(req, res, next);
-        if (result && typeof result.catch === 'function') result.catch(next);
-    } catch (err) {
-        next(err);
-    }
-};
-
 function errorHandler(err, req, res, next) {
     if (res.headersSent) return next(err);
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Request body is not valid JSON' });
@@ -52,4 +43,4 @@ function errorHandler(err, req, res, next) {
     res.status(status).json({ error: err.message || 'Something went wrong' });
 }
 
-module.exports = { HttpError, badRequest, notFound, rejectIf, unique, asBadRequest, isUniqueViolation, wrap, errorHandler };
+module.exports = { HttpError, badRequest, notFound, rejectIf, unique, asBadRequest, isUniqueViolation, errorHandler };

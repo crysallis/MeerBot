@@ -15,7 +15,7 @@ const { MONTHLY_LAST_DAY } = require('../utils/jobScheduler');
 const auth = require('./auth');
 const { replacePermGroup } = require('./permissionRules');
 const { commandFiles } = require('../utils/commandFiles');
-const { HttpError, badRequest, notFound, rejectIf, unique, asBadRequest, wrap, errorHandler } = require('./errors');
+const { HttpError, badRequest, notFound, rejectIf, unique, asBadRequest, errorHandler } = require('./errors');
 const { validateRecurrence, validateTextJob, validateReactionRule } = require('./validate');
 
 const ROOT = path.join(__dirname, '..');
@@ -62,6 +62,7 @@ app.use((req, res, next) => {
 });
 
 app.use(express.json());
+app.use((req, res, next) => { req.body ??= {}; next(); });
 app.use(express.static(path.join(__dirname, 'dist')));
 
 // Sessions + Discord OAuth · login routes are public, /auth is rate limited.
@@ -141,7 +142,7 @@ function runScript(command) {
     });
 }
 
-app.get('/api/roles', wrap(async (req, res) => {
+app.get('/api/roles', async (req, res) => {
     const roles = await discordGet(`/guilds/${process.env.GUILD_ID}/roles`);
     res.json({
         roles: roles
@@ -149,10 +150,10 @@ app.get('/api/roles', wrap(async (req, res) => {
             .sort((a, b) => b.position - a.position)
             .map(({ id, name, color, position }) => ({ id, name, color, position })),
     });
-}));
+});
 
 // Text channels only
-app.get('/api/channels', wrap(async (req, res) => {
+app.get('/api/channels', async (req, res) => {
     const channels = await discordGet(`/guilds/${process.env.GUILD_ID}/channels`);
     res.json({
         channels: channels
@@ -160,7 +161,7 @@ app.get('/api/channels', wrap(async (req, res) => {
             .sort((a, b) => a.position - b.position)
             .map(({ id, name, position, parent_id }) => ({ id, name, position, parent_id })),
     });
-}));
+});
 
 // Command -> subcommand names, read from the slash-command files
 app.get('/api/commands', (req, res) => {
@@ -246,12 +247,12 @@ app.get('/api/server-structure', (req, res) => {
     res.json(JSON.parse(fs.readFileSync(dataPath, 'utf8')));
 });
 
-app.post('/api/server-structure/refresh', wrap(async (req, res) => {
+app.post('/api/server-structure/refresh', async (req, res) => {
     await runScript('node scripts/show-server-structure.js');
     res.json({ ok: true });
-}));
+});
 
-app.get('/api/bot-status', wrap(async (req, res) => {
+app.get('/api/bot-status', async (req, res) => {
     let list;
     try {
         list = JSON.parse(await runScript('pm2 jlist'));
@@ -266,12 +267,12 @@ app.get('/api/bot-status', wrap(async (req, res) => {
         memory:    proc.monit?.memory ?? 0,
         uptime_ms: proc.pm2_env?.pm_uptime ? Date.now() - proc.pm2_env.pm_uptime : null,
     });
-}));
+});
 
-app.post('/api/bot/restart', wrap(async (req, res) => {
+app.post('/api/bot/restart', async (req, res) => {
     const output = await runScript('pm2 restart meerbot --update-env');
     res.json({ ok: true, output });
-}));
+});
 
 // ── Scheduled jobs ──────────────────────────────────────────────────────────
 
@@ -772,7 +773,7 @@ app.post('/api/translation-relay', (req, res) => {
 // DELETE /api/translation-relay/:id · deletes the Discord webhook first (token-authenticated)
 // so the bearer credential cannot outlive the row, and re-adding the channel does not mint
 // a second webhook toward Discord's cap.
-app.delete('/api/translation-relay/:id', wrap(async (req, res) => {
+app.delete('/api/translation-relay/:id', async (req, res) => {
     const id = toId(req.params.id);
     const row = db.prepare('SELECT webhook_id, webhook_token FROM translation_relay_channels WHERE id = ?').get(id);
     if (row?.webhook_id && row?.webhook_token) {
@@ -784,7 +785,7 @@ app.delete('/api/translation-relay/:id', wrap(async (req, res) => {
     }
     db.removeRelayChannel(id);
     res.json({ ok: true });
-}));
+});
 
 const RELAY_BATCH_TIMEOUT_KEY = 'translation_relay_batch_timeout_seconds';
 const RELAY_BATCH_TIMEOUT_DEFAULT = 10;
@@ -830,11 +831,12 @@ app.put('/api/access/role', (req, res) => {
 // ────────────────────────────────────────────────────────────────────────────
 
 app.use('/api', (req, res) => res.status(404).json({ error: `No such endpoint: ${req.method} ${req.originalUrl}` }));
-app.get('*', rateLimit({ windowMs: 60 * 1000, max: 300 }), (req, res) => res.sendFile(path.join(__dirname, 'dist', 'index.html')));
+app.get('/{*splat}', rateLimit({ windowMs: 60 * 1000, max: 300 }), (req, res) => res.sendFile(path.join(__dirname, 'dist', 'index.html')));
 app.use(errorHandler);
 
 if (require.main === module) {
-    app.listen(PORT, '127.0.0.1', () => {
+    app.listen(PORT, '127.0.0.1', err => {
+        if (err) throw err;
         console.log(`MeerBot admin panel running at http://127.0.0.1:${PORT}`);
     });
 }
