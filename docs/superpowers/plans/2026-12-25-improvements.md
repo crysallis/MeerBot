@@ -123,6 +123,7 @@ Today both watchdogs end the process with `os._exit(1)` and say nothing about wh
 
 - Express 5 (drop `wrap()` and `body-parser`, new SPA fallback paths), `node --watch` instead of `nodemon`, then Vite 8, Tailwind, DaisyUI, Chart.js, discord.js and better-sqlite3 13.
 - Each with tests, a build and a click-through of both sites.
+- Done early (2026-12-25): `node --watch` replaced `nodemon` (D2), clearing the minimatch Dependabot alerts.
 
 ## Phase 6 · CI (B2, F4 optional)
 
