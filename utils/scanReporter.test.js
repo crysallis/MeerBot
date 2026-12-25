@@ -100,11 +100,26 @@ test('a send that throws still runs the follow-ups', async () => {
 	assert.equal(s.postScanCalls.length, 1);
 });
 
-test('a channel that cannot be fetched still runs the follow-ups', async () => {
+test('a channel fetch that fails leaves a fresh row for the next poll, which posts it', async () => {
+	const s = setup();
+	const fetch = s.client.channels.fetch;
+	s.client.channels.fetch = async () => { throw new Error('ECONNRESET'); };
+	insert(s.h, { status: 'complete', ended_at: ago(1), snapshot_id: 7, member_count: 87 });
+	assert.equal(await poll(s), 0);
+	assert.equal(s.postScanCalls.length, 0);
+	s.client.channels.fetch = fetch;
+	assert.equal(await poll(s), 1);
+	assert.match(s.sent.join('\n'), /Scan complete/);
+	assert.equal(s.postScanCalls.length, 1);
+});
+
+test('a channel that stays unavailable for 10 minutes still runs the follow-ups once', async () => {
 	const s = setup();
 	s.client.channels.fetch = async () => { throw new Error('Unknown Channel'); };
-	insert(s.h, { status: 'partial', ended_at: ago(1), snapshot_id: 7, aborted: 'arena (stuck)' });
-	await poll(s);
+	insert(s.h, { status: 'partial', ended_at: ago(11), snapshot_id: 7, aborted: 'arena (stuck)' });
+	assert.equal(await poll(s), 1);
+	assert.equal(s.postScanCalls.length, 1);
+	assert.equal(await poll(s), 0);
 	assert.equal(s.postScanCalls.length, 1);
 });
 

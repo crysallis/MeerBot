@@ -65,6 +65,13 @@ test('a running row with a dead pid older than 2 minutes is stale, a live or fre
 	assert.deepEqual(runs.staleRuns(h, { now: NOW, isAlive }).map((r) => r.id), [dead]);
 });
 
+test('a running row older than 3 hours is stale even if its pid looks alive (pid reuse)', () => {
+	const h = fresh();
+	const old = insert(h, { run_started_at: ago(181), origin: 'discord', status: 'running', pid: 101, channel_id: '1' });
+	insert(h, { run_started_at: ago(170), origin: 'discord', status: 'running', pid: 101, channel_id: '1' });
+	assert.deepEqual(runs.staleRuns(h, { now: NOW, isAlive: () => true }).map((r) => r.id), [old]);
+});
+
 test('markLost ends the row as lost with its reason', () => {
 	const h = fresh();
 	const id = insert(h, { run_started_at: ago(10), origin: 'discord', status: 'running', pid: 1, channel_id: '1' });

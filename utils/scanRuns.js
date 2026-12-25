@@ -1,5 +1,6 @@
 const LAUNCH_TIMEOUT_MS = 5 * 60000;
 const RUNNING_GRACE_MS = 2 * 60000;
+const RUNNING_CEILING_MS = 3 * 3600000;
 
 function parseUtc(text) {
 	const s = String(text ?? '');
@@ -63,6 +64,7 @@ function staleRuns(h, { now = new Date(), isAlive }) {
 	return rows.filter((r) => {
 		const age = now.getTime() - parseUtc(r.run_started_at).getTime();
 		if (r.status === 'launching') return age > LAUNCH_TIMEOUT_MS;
+		if (age > RUNNING_CEILING_MS) return true;
 		return age > RUNNING_GRACE_MS && !(r.pid && isAlive(r.pid));
 	});
 }

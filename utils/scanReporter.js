@@ -1,6 +1,7 @@
 const runs = require('./scanRuns');
 
 const POLL_MS = 30_000;
+const CHANNEL_RETRY_MS = 10 * 60000;
 let polling = false;
 
 function isAlive(pid) {
@@ -38,11 +39,12 @@ function messagesFor(row, reviewerId) {
 }
 
 async function reportRun(row, { h, client, postScan, now = new Date(), reviewerId }) {
-	if (!runs.claimRun(h, row.id, now)) return 'skipped';
 	const channel = await client.channels.fetch(row.channel_id).catch((err) => {
 		console.error(`[ScanReporter] Channel ${row.channel_id} unavailable for run ${row.id}:`, err.message);
 		return null;
 	});
+	if (!channel && now.getTime() - runs.parseUtc(row.ended_at).getTime() < CHANNEL_RETRY_MS) return 'retry';
+	if (!runs.claimRun(h, row.id, now)) return 'skipped';
 	if (channel) {
 		for (const msg of messagesFor(row, reviewerId)) {
 			try {
