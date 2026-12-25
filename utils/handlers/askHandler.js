@@ -132,7 +132,7 @@ function parseAskResponse(raw) {
 }
 
 async function answer({ refId, system, messages }) {
-    const { text: raw } = await complete({ feature: 'ask', refId, system, messages });
+    const { text: raw } = await complete({ feature: 'ask', refId, system, messages, maxTokens: 4096, effort: 'medium' });
     const parsed = parseAskResponse(raw);
     if (!parsed.structured) {
         console.error('[AskHandler] Failed to parse structured response, falling back to raw text:', raw?.slice(0, 80));

@@ -25,7 +25,7 @@ test('complete() sends the request and always records usage under its feature', 
     await withFakeApi('  hello  ', async sent => {
         const { text } = await claude.complete({ feature: 'translation', refId, targetCount: 2, system: 'sys', messages: [{ role: 'user', content: 'hi' }], maxTokens: 50 });
         assert.equal(text, 'hello');
-        assert.deepEqual(sent[0], { model: claude.MODELS.fast, max_tokens: 50, system: 'sys', messages: [{ role: 'user', content: 'hi' }] });
+        assert.deepEqual(sent[0], { model: claude.MODELS.fast, max_tokens: 50, output_config: { effort: 'medium' }, system: 'sys', messages: [{ role: 'user', content: 'hi' }] });
     });
     const rows = usageRows('translation', refId);
     assert.equal(rows.length, 1);

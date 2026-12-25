@@ -6,7 +6,7 @@ const { milestoneFor } = require('../utils/anniversaryMath');
 const { buildPagedEmbeds, ts } = require('../utils/discordText');
 const { complete, MODELS } = require('../utils/claude');
 
-
+const NEWSLETTER_REQUEST = { model: MODELS.writer, effort: 'medium', maxTokens: 16000 };
 
 function lastNewsletterDate() {
     const row = db.prepare('SELECT MAX(posted_at) AS d FROM newsletters').get();
@@ -15,6 +15,7 @@ function lastNewsletterDate() {
 
 
 module.exports = {
+    NEWSLETTER_REQUEST,
     data: new SlashCommandBuilder()
         .setName('newsletter')
         .setDescription('Guild newsletter tools')
@@ -264,8 +265,7 @@ async function handleGenerate(interaction) {
         const { text } = await complete({
             feature: 'newsletter',
             refId: issueCount,
-            model: MODELS.writer,
-            maxTokens: 1500,
+            ...NEWSLETTER_REQUEST,
             system: [
                 'You are helping write a newsletter for RiffRaff, a competitive AFK Journey guild on Discord.',
                 'The newsletter is written by Kit, the guild leader (Riff of RiffRaff).',

@@ -30,7 +30,8 @@ async function generateOgMessage(ingameName, years, mention) {
         const { text: raw } = await complete({
             feature: 'anniversary',
             refId: ingameName,
-            maxTokens: 300,
+            maxTokens: 2048,
+            effort: 'low',
             messages: [{
                 role: 'user',
                 content: `Write a short Discord announcement for a guild member reaching ${yearLabel} in an AFK Journey guild called RiffRaff. Their name is ${ingameName}.

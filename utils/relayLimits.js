@@ -1,5 +1,6 @@
 const DISCORD_CONTENT_MAX_LEN = 2000;
-const MAX_OUTPUT_TOKENS = 16000; // stays under the SDK's non-streaming request limit
+const MAX_OUTPUT_TOKENS = 20000; // the SDK refuses non-streaming requests above 21,333
+const THINKING_ALLOWANCE = 2048;
 const BASE_OUTPUT_TOKENS = 512;
 const PER_LINE_PER_LANGUAGE_TOKENS = 128;
 const TOKENS_PER_CHAR = 0.8; // Cyrillic is the worst case for the tokenizer
@@ -41,7 +42,7 @@ function outputTokenBudget(lines, languageCount) {
         BASE_OUTPUT_TOKENS + lines.length * languageCount * PER_LINE_PER_LANGUAGE_TOKENS,
         BASE_OUTPUT_TOKENS + languageCount * perLanguage,
     );
-    return Math.min(budget, MAX_OUTPUT_TOKENS);
+    return Math.min(budget + THINKING_ALLOWANCE, MAX_OUTPUT_TOKENS);
 }
 
 module.exports = { splitForDiscord, outputTokenBudget, DISCORD_CONTENT_MAX_LEN };

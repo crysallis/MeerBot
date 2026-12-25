@@ -2,8 +2,8 @@ const Anthropic = require('@anthropic-ai/sdk');
 const db = require('./db');
 
 const MODELS = {
-    fast: 'claude-haiku-4-5',
-    writer: 'claude-sonnet-4-6',
+    fast: 'claude-haiku-5-5',
+    writer: 'claude-sonnet-5-6',
 };
 
 let client;
@@ -27,9 +27,9 @@ function recordUsage({ feature, refId, usage, targetCount }) {
     }
 }
 
-async function complete({ feature, refId, model = MODELS.fast, system, messages, maxTokens = 1024, targetCount = null }) {
+async function complete({ feature, refId, model = MODELS.fast, system, messages, maxTokens = 1024, effort = 'medium', targetCount = null }) {
     if (!feature) throw new Error('complete() needs a feature name for claude_usage');
-    const request = { model, max_tokens: maxTokens, messages };
+    const request = { model, max_tokens: maxTokens, output_config: { effort }, messages };
     if (system) request.system = system;
     const response = await getClient().messages.create(request);
     recordUsage({ feature, refId, usage: response.usage, targetCount });

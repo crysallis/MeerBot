@@ -43,6 +43,8 @@ test('the Ask MeerBot prompt tells the model to answer in the language the membe
     const { sentToClaude } = await ask('flow-lang-user', 'Banda, hay grupo de la cacería de cuernos?', { reply: 'ok', flagged: false });
     assert.equal(sentToClaude.length, 1);
     assert.match(sentToClaude[0].system, /same language the member wrote in/i);
+    assert.equal(sentToClaude[0].max_tokens, 4096);
+    assert.equal(sentToClaude[0].output_config.effort, 'medium');
     assert.match(sentToClaude[0].system, /never say you only speak/i);
 });
 

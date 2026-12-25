@@ -92,6 +92,7 @@ async function callClaude(sourceLanguage, targetLanguages, lines, refId) {
         refId,
         targetCount: targetLanguages.length,
         maxTokens: outputTokenBudget(lines, targetLanguages.length),
+        effort: 'low',
         system: [
             'You are a chat relay bot, translating casual Discord messages for a gaming guild based on AFK Journey.',
             'Preserve tone, slang, and emotes/emoji as-is where they don\'t need translation.',

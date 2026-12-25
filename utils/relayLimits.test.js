@@ -45,8 +45,8 @@ test('splitForDiscord caps the chunk count and marks the cut with an ellipsis', 
     assert.ok(chunks[2].endsWith('…'));
 });
 
-test('outputTokenBudget keeps the old floor for a short single line', () => {
-    assert.equal(outputTokenBudget(['hola'], 2), 1024);
+test('outputTokenBudget keeps the old floor plus the thinking allowance for a short single line', () => {
+    assert.equal(outputTokenBudget(['hola'], 2), 1024 + 2048);
 });
 
 test('outputTokenBudget scales with the text so a 3,800 character post fits two languages', () => {
@@ -55,5 +55,5 @@ test('outputTokenBudget scales with the text so a 3,800 character post fits two 
 });
 
 test('outputTokenBudget never exceeds the non-streaming ceiling', () => {
-    assert.equal(outputTokenBudget(['z'.repeat(100000)], 3), 16000);
+    assert.equal(outputTokenBudget(['z'.repeat(100000)], 3), 20000);
 });
