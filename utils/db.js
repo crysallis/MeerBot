@@ -2,6 +2,7 @@ const Database = require('better-sqlite3');
 const path = require('path');
 const registry = require('./guildRegistry');
 const { ensureGuildSchema, seedKnownGuilds } = registry;
+const { ensureScanRunsSchema } = require('./scanRuns');
 const { ensureAfkStageSchema } = require('./afkStages');
 const { ensureTitlePostSchema } = require('./titlePosts');
 const { loadInactiveRows } = require('./inactivity');
@@ -29,6 +30,7 @@ if (!sharedReady) {
 }
 
 ensureGuildSchema(db);
+ensureScanRunsSchema(db);
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS warbands (

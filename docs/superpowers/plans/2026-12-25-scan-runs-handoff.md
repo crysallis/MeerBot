@@ -51,7 +51,7 @@ Throwaway. Decides the launch mechanism; gate for the rest of the plan.
 - [ ] **Step 4:** `pm2 delete spike-scan`; kill any surviving child by its pid.
 - [ ] **Step 5:** Record the result here as `Result: <mode> survives` (prefer `detached` if both do). If neither survives, stop and bring it to Daniel before Task 2.
 
-Result: _(fill in)_
+Result: `start` survives (`cmd.exe /d /c start "" /b <python> <args>`, detached, stdio ignore, windowsHide). `detached: true` alone does NOT survive: the child keeps the bot as parent and `taskkill /T` kills it. Tested with a parent killed by `taskkill /T /F` (what PM2 runs on restart); the real PM2 restart is checked live in Task 6.
 
 ### Task 2: Bot · `scan_runs` table and row helpers
 
