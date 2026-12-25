@@ -14,15 +14,7 @@
 
 const crypto = require('crypto');
 const session = require('express-session');
-const SqliteStore = require('better-sqlite3-session-store')(session);
-
-// The library's cleanup timer is never unref'd, which kept test processes alive (and its
-// `clear: false` is ignored). The listening server keeps the real process up regardless.
-class UnrefSqliteStore extends SqliteStore {
-    startInterval() {
-        setInterval(() => this.clearExpiredSessions(), this.expired.intervalMs).unref();
-    }
-}
+const web = require('../utils/webSession');
 const db = require('../utils/db');
 const botConfig = require('../utils/botConfig');
 
@@ -88,20 +80,6 @@ function opTier(key) {
     return row?.tier || OP_BY_KEY.get(key)?.defaultTier || 'manage';
 }
 
-// Best avatar URL for a logged-in user: guild-specific avatar > account avatar >
-// Discord's default. Animated hashes (a_...) are served as gif.
-function avatarUrl(user, member) {
-    const ext = h => (h.startsWith('a_') ? 'gif' : 'png');
-    if (member?.avatar) {
-        return `https://cdn.discordapp.com/guilds/${GUILD_ID}/users/${user.id}/avatars/${member.avatar}.${ext(member.avatar)}?size=64`;
-    }
-    if (user.avatar) {
-        return `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${ext(user.avatar)}?size=64`;
-    }
-    const idx = Number((BigInt(user.id) >> 22n) % 6n);
-    return `https://cdn.discordapp.com/embed/avatars/${idx}.png`;
-}
-
 function highestTierForRoles(roleIds) {
     const rows = db.prepare('SELECT role_id, tier FROM panel_roles').all();
     const map = new Map(rows.map(r => [r.role_id, r.tier]));
@@ -149,7 +127,7 @@ function sessionMiddleware() {
     const secret = process.env.SESSION_SECRET;
     if (!secret) console.warn('[auth] SESSION_SECRET not set · using a random secret (sessions drop on restart)');
     return session({
-        store: new UnrefSqliteStore({ client: db, expired: { clear: true, intervalMs: 15 * 60 * 1000 } }),
+        store: new web.UnrefSqliteStore({ client: db, expired: { clear: true, intervalMs: 15 * 60 * 1000 } }),
         secret: secret || crypto.randomBytes(32).toString('hex'),
         resave: false,
         saveUninitialized: false,
@@ -220,7 +198,7 @@ function registerRoutes(app) {
                 req.session.user = {
                     id: user.id,
                     name: member.nick || user.global_name || user.username,
-                    avatar: avatarUrl(user, member),
+                    avatar: web.avatarUrl(user, member, GUILD_ID),
                 };
                 // `local` is granted by request origin only · a remote session can never
                 // exceed `manage`, even if a role is mis-mapped to local in panel_roles.
@@ -346,26 +324,13 @@ function recentAudit(limit = 100, site = 'admin') {
 
 // ── Presence (who's actively viewing) ──────────────────────────────────────────
 
-// Record a heartbeat for the requester. Returns the actor id (for "is this me?").
-function markPresence(req, site = 'admin') {
-    let id, name, avatar = null;
-    if (isLocalRequest(req)) { id = 'local'; name = 'Local (this PC)'; }
-    else if (req.session?.user) { ({ id, name, avatar } = req.session.user); }
-    else return null;
-    db.prepare(`INSERT INTO panel_presence (site, discord_id, name, avatar, last_seen) VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(site, discord_id) DO UPDATE SET name = excluded.name, avatar = excluded.avatar, last_seen = excluded.last_seen`)
-        .run(site, id, name, avatar || null, new Date().toISOString());
-    return id;
+// The physical PC shows as "Local" here; the stats site always has a logged-in user.
+function markPresence(req) {
+    const user = isLocalRequest(req) ? { id: 'local', name: 'Local (this PC)' } : req.session?.user;
+    return web.markPresence(db, 'admin', user);
 }
 
-// Users seen within the window (default 2 min), for the given site. Prunes stale rows opportunistically.
-function activePresence(windowSec = 120, site = 'admin') {
-    const cutoff = new Date(Date.now() - windowSec * 1000).toISOString();
-    db.prepare('DELETE FROM panel_presence WHERE last_seen < ?')
-        .run(new Date(Date.now() - 24 * 3600 * 1000).toISOString());
-    return db.prepare('SELECT discord_id, name, avatar, last_seen FROM panel_presence WHERE site = ? AND last_seen >= ? ORDER BY last_seen DESC')
-             .all(site, cutoff);
-}
+const activePresence = () => web.activePresence(db, 'admin');
 
 module.exports = {
     sessionMiddleware, registerRoutes, authorize, audit, LOCAL_HOSTS, TIER_RANK,

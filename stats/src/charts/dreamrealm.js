@@ -147,7 +147,7 @@ function renderDR(me) {
             wrap.className = 'tier-chart-wrap';
             const heading = document.createElement('div');
             heading.className = 'tier-group-heading';
-            heading.innerHTML = `<span class="tier-badge tier-${tier}">${tier}</span>`;
+            heading.innerHTML = `<span class="tier-badge tier-${escHtml(tier)}">${escHtml(tier)}</span>`;
             const canvas = document.createElement('canvas');
             canvas.id = `chart-dr-${tier}`;
             wrap.appendChild(heading);

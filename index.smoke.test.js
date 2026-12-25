@@ -8,18 +8,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { commandFiles } = require('./utils/commandFiles');
 
-// Intercept setInterval to unref its timers. The session store (better-sqlite3-session-store)
-// sets up an interval for clearing expired sessions that never gets unref'd, keeping the
-// process alive indefinitely. We unref all intervals globally to allow process exit after
-// tests complete. This is safe because the test runs synchronously and completes before
-// any intervals need to fire.
-const origSetInterval = global.setInterval;
-global.setInterval = function(...args) {
-  const timer = origSetInterval.apply(this, args);
-  if (timer.unref) timer.unref();
-  return timer;
-};
-
 test('every slash command file exports a valid {data, execute} shape', () => {
   const files = commandFiles();
   assert.ok(files.length > 0, 'expected at least one slash command file');
@@ -38,10 +26,4 @@ test('admin/server.js loads without throwing', () => {
 
 test('stats/server.js loads without throwing', () => {
   assert.doesNotThrow(() => require('./stats/server.js'));
-});
-
-// Exit cleanly after tests complete. The beforeExit hook allows beforeExit to fire
-// now that intervals have been unref'd (won't block process exit).
-process.on('beforeExit', () => {
-  process.exit(process.exitCode || 0);
 });

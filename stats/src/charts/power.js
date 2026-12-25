@@ -1,5 +1,5 @@
 import { Chart, registerables } from 'chart.js';
-import { getCSSVar, cssVarRgba, fetchSeasons } from '../utils.js';
+import { getCSSVar, fetchSeasons } from '../utils.js';
 Chart.register(...registerables);
 
 let chart  = null;

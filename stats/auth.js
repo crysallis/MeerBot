@@ -2,34 +2,23 @@
 
 const crypto  = require('crypto');
 const session = require('express-session');
-const SqliteStore = require('better-sqlite3-session-store')(session);
+const web = require('../utils/webSession');
 const db = require('../utils/db');
 
 const DISCORD_API = 'https://discord.com/api/v10';
 const GUILD_ID    = process.env.GUILD_ID;
 const CLIENT_ID   = process.env.DISCORD_CLIENT_ID || process.env.APPLICATION_ID;
 
+// Stats access is RiffRaff + Black Bulls only, on purpose (onboarded guilds are not added).
 const MEMBER_ROLES = new Set([
     '1523580372208717964', // RKF RiffRaff (Guild)
-    '1533951415633051688', // RKF Frop (Guild)
+    '1533951415633051688', // RKF Black Bulls (Guild)
 ]);
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 function hasMemberRole(roleIds) {
     return (roleIds || []).some(id => MEMBER_ROLES.has(id));
-}
-
-function avatarUrl(user, member) {
-    const ext = h => h.startsWith('a_') ? 'gif' : 'png';
-    if (member?.avatar) {
-        return `https://cdn.discordapp.com/guilds/${GUILD_ID}/users/${user.id}/avatars/${member.avatar}.${ext(member.avatar)}?size=64`;
-    }
-    if (user.avatar) {
-        return `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${ext(user.avatar)}?size=64`;
-    }
-    const idx = Number((BigInt(user.id) >> 22n) % 6n);
-    return `https://cdn.discordapp.com/embed/avatars/${idx}.png`;
 }
 
 function renderDenied(msg) {
@@ -43,10 +32,9 @@ function sessionMiddleware() {
     const secret = process.env.SESSION_SECRET;
     if (!secret) console.warn('[stats/auth] SESSION_SECRET not set -- sessions drop on restart');
     return session({
-        store: new SqliteStore({
+        store: new web.UnrefSqliteStore({
             client: db,
             expired: { clear: true, intervalMs: 15 * 60 * 1000 },
-            tableName: 'stats_sessions',
         }),
         name: 'stats.sid',
         secret: secret || crypto.randomBytes(32).toString('hex'),
@@ -121,7 +109,7 @@ function registerRoutes(app) {
                 req.session.user = {
                     id:     user.id,
                     name:   member.nick || user.global_name || user.username,
-                    avatar: avatarUrl(user, member),
+                    avatar: web.avatarUrl(user, member, GUILD_ID),
                 };
                 if (dbMember) {
                     req.session.memberId   = dbMember.id;
@@ -158,23 +146,7 @@ function requireMember(req, res, next) {
     next();
 }
 
-// Record a heartbeat for the requester. Returns the actor id (for "is this me?").
-function markPresence(req) {
-    if (!req.session?.user) return null;
-    const { id, name, avatar } = req.session.user;
-    db.prepare(`INSERT INTO panel_presence (site, discord_id, name, avatar, last_seen) VALUES ('stats', ?, ?, ?, ?)
-                ON CONFLICT(site, discord_id) DO UPDATE SET name = excluded.name, avatar = excluded.avatar, last_seen = excluded.last_seen`)
-        .run(id, name, avatar || null, new Date().toISOString());
-    return id;
-}
-
-// Users seen within the window (default 2 min). Prunes stale rows opportunistically.
-function activePresence(windowSec = 120) {
-    const cutoff = new Date(Date.now() - windowSec * 1000).toISOString();
-    db.prepare('DELETE FROM panel_presence WHERE last_seen < ?')
-        .run(new Date(Date.now() - 24 * 3600 * 1000).toISOString());
-    return db.prepare("SELECT discord_id, name, avatar, last_seen FROM panel_presence WHERE site = 'stats' AND last_seen >= ? ORDER BY last_seen DESC")
-             .all(cutoff);
-}
+const markPresence = req => web.markPresence(db, 'stats', req.session?.user);
+const activePresence = () => web.activePresence(db, 'stats');
 
 module.exports = { sessionMiddleware, registerRoutes, requireMember, LOCAL_HOSTS, markPresence, activePresence };

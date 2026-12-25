@@ -209,6 +209,8 @@ MeerBot/
     config.js                   Static parameters: rate limit, ping tiers.
     ecosystem.config.js         PM2 multi-process config (meerbot + meerbot-admin).
     shared/
+        dom.js                  escHtml + the "who else is viewing" presence markup, used by both sites.
+        components.css          Shared component styles (cards, reset, presence stack).
         theme.css               @import index for all per-theme files + compat aliases + theme controls.
         themes/
             caramellatte.css    Caramellatte palette (dark default).

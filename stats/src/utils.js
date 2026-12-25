@@ -1,6 +1,4 @@
-export function escHtml(str) {
-    return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
+export { escHtml } from '../../shared/dom.js';
 
 export function getCSSVar(name) {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();

@@ -1,8 +1,6 @@
 import { state } from './state.js';
 
-export function escHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
-}
+export { escHtml } from '../../shared/dom.js';
 
 export function utcToLocal(isoStr) {
   const d = new Date(isoStr);

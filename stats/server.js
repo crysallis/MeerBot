@@ -57,16 +57,13 @@ auth.registerRoutes(app);
 app.use('/api', rateLimit({ windowMs: 60 * 1000, max: 300 }));
 app.use('/api', auth.requireMember);
 
-// GET /api/members — active roster with latest power + warband
+// GET /api/members · active roster with latest power, only the fields the overview reads
 app.get('/api/members', (req, res) => {
     try {
         const latestSnap = db.prepare('SELECT MAX(id) as id, MAX(scraped_at) as scraped_at FROM snapshots').get();
         const members = db.prepare(`
-            SELECT m.id, m.ingame_name, m.discord_id, m.warband_id,
-                   w.name as warband_name,
-                   ms.combat_power, ms.combat_power_value, ms.activeness
+            SELECT m.id, m.ingame_name, m.warband_id, ms.combat_power_value
             FROM members m
-            LEFT JOIN warbands w ON w.id = m.warband_id
             LEFT JOIN member_snapshots ms ON ms.member_id = m.id AND ms.snapshot_id = ?
             WHERE m.active = 1 AND m.pending = 0
             ORDER BY ms.combat_power_value DESC NULLS LAST
@@ -150,22 +147,19 @@ app.get('/api/activeness-history', (req, res) => {
     }
 });
 
-// GET /api/dream-realm?boss_id=N — boss list + scores
+// GET /api/dream-realm · boss list + scores
 app.get('/api/dream-realm', (req, res) => {
     try {
         const bosses = db.prepare(
             'SELECT id, name, season, sort_order FROM dream_realm_bosses ORDER BY sort_order, name'
         ).all();
-        const args   = req.query.boss_id ? [req.query.boss_id] : [];
-        const filter = req.query.boss_id ? ' AND s.boss_id = ?' : '';
         const scores = db.prepare(`
             SELECT s.boss_id, s.boss_name, s.scan_date, s.rank, s.score, s.tier,
                    m.id as member_id, m.ingame_name
             FROM dream_realm_scores s
             JOIN members m ON m.id = s.member_id
-            WHERE 1=1${filter}
             ORDER BY s.boss_id, s.scan_date, s.rank
-        `).all(...args);
+        `).all();
         res.json({ bosses, scores });
     } catch (err) {
         console.error('[stats] /api/dream-realm error:', err);
@@ -173,7 +167,7 @@ app.get('/api/dream-realm', (req, res) => {
     }
 });
 
-// GET /api/arena — arena + supreme arena rankings
+// GET /api/arena · arena rankings
 app.get('/api/arena', (req, res) => {
     try {
         const arena = db.prepare(`
@@ -184,6 +178,16 @@ app.get('/api/arena', (req, res) => {
             LEFT JOIN warbands w ON w.id = m.warband_id
             ORDER BY ar.rank
         `).all();
+        res.json({ arena });
+    } catch (err) {
+        console.error('[stats] /api/arena error:', err);
+        res.status(500).json({ error: 'Database error' });
+    }
+});
+
+// GET /api/supreme-arena · supreme arena rankings per period
+app.get('/api/supreme-arena', (req, res) => {
+    try {
         const supArena = db.prepare(`
             SELECT m.id, m.ingame_name, m.warband_id, w.name as warband_name,
                    sar.period_start, sar.rank, sar.scanned_at
@@ -192,9 +196,9 @@ app.get('/api/arena', (req, res) => {
             LEFT JOIN warbands w ON w.id = m.warband_id
             ORDER BY sar.period_start DESC, sar.rank
         `).all();
-        res.json({ arena, supArena });
+        res.json({ supArena });
     } catch (err) {
-        console.error('[stats] /api/arena error:', err);
+        console.error('[stats] /api/supreme-arena error:', err);
         res.status(500).json({ error: 'Database error' });
     }
 });

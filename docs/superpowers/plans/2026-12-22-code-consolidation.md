@@ -221,6 +221,15 @@ Done notes:
   - a shared OAuth/session/host-guard factory for admin and stats
   - `stats/src/charts/common.js` merging the copied chart helpers
 
+**Done (2026-12-24):**
+- **Presence and sessions:** stats did not import admin's helpers after all. Admin's `markPresence` shows any request from the PC as "Local (this PC)", which would have hidden a logged-in member viewing stats locally, and importing `admin/auth.js` drags in the whole OPERATIONS registry. Instead, `utils/webSession.js` holds `UnrefSqliteStore`, `avatarUrl` and db-handle-first `markPresence(h, site, user)`/`activePresence(h, site)` (tested in memory), and each site keeps a two-line wrapper. Stats' store is now unref'd too, so `index.smoke.test.js` dropped its global `setInterval` patch and forced exit, and still exits on its own.
+- Found on the way: the session library ignores `tableName`, so stats' `tableName: 'stats_sessions'` never did anything and both sites have always shared `sessions` (separate cookies, random ids, no collision). The option is gone.
+- **Frontend:** `shared/dom.js` has the one `escHtml` (five characters) and `presenceHtml`, which both `loadPresence` functions use. It now also escapes the avatar url. Both `utils.js` re-export `escHtml`, so no call site changed. The identical presence CSS moved to `shared/components.css`, unlayered, so it keeps its old priority.
+- **Stats server:** `/api/members` sends only `id`, `ingame_name`, `warband_id` and `combat_power_value` (no Discord ids). `/api/arena` is split into `/api/arena` and `/api/supreme-arena`, so each tab fetches only its own data. The unused `?boss_id` filter is gone. The role comment says Black Bulls.
+- **Stats dead code:** 4 unused `cssVarRgba` imports (`main.js`, `activeness.js`, `power.js`, `supremeArena.js`), the `.header-title` rule (the `dmg-*` rules looked dead but are built at runtime), `escHtml` on the chart heading `tier` in `dreamrealm.js`, and the preview tab's `--border-color` and `bg-base-300` fill.
+- Checked live on a DB copy (stats server on port 3099 with a throwaway `SESSION_SECRET` and a planted session): the API returns the trimmed fields and 401 without a cookie, all 9 tabs render with no console errors, and a planted viewer named `<b>Other</b>` shows escaped with the shared CSS.
+- **Deferred:** both optional items (a shared OAuth/host-guard factory, `charts/common.js`).
+
 ## Phase 11 · Dead code and docs (C1, C4, C6, D6, E)
 
 - Delete the startup migrations that have already run (`db.js`, `guildRegistry.js`, `admin/server.js`) and the `value LIKE '{%'` legacy guard, along with the tests that cover only those migrations.

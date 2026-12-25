@@ -1,5 +1,5 @@
 import { Chart, registerables } from 'chart.js';
-import { escHtml, getCSSVar, cssVarRgba } from '../utils.js';
+import { escHtml, getCSSVar } from '../utils.js';
 Chart.register(...registerables);
 
 let memberChart  = null;
@@ -8,7 +8,7 @@ let state        = null;
 let meId         = null;
 
 export async function initSupArena(me) {
-    const res = await fetch('/api/arena');
+    const res = await fetch('/api/supreme-arena');
     const { supArena } = await res.json();
 
     meId = me?.memberId ?? null;

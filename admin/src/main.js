@@ -4,6 +4,7 @@ import './style.css';
 
 import { state } from './state.js';
 import { escHtml, api, fillChannelSelect, filterSelect } from './utils.js';
+import { presenceHtml } from '../../shared/dom.js';
 
 import { renderScheduledJobs, renderJobs, filterJobs, sortJobs, toggleCreateJobForm } from './jobs.js';
 import { loadReactions, openReactionForm, cancelReactionForm, saveReactionRule, updatePreview, rxPatternTypeChange, rxResponseTypeChange, rxSyncColorPicker, refreshDiscordData } from './reactions.js';
@@ -220,22 +221,7 @@ async function loadPresence() {
   try { data = await _origFetch('/api/presence').then(r => r.ok ? r.json() : null); } catch { return; }
   if (!data || data.error) return;
   const el = document.getElementById('presence');
-  if (!el) return;
-  const others = (data.users || []).filter(u => u.discord_id !== data.me);
-  if (!others.length) { el.innerHTML = ''; return; }
-  const MAX  = 5;
-  const shown = others.slice(0, MAX);
-  let html = '<span class="presence-label">Viewing</span>';
-  html += shown.map(u => {
-    const inner = u.avatar
-      ? `<img src="${u.avatar}" alt="">`
-      : `<span class="presence-fallback">${escHtml((u.name || '?').slice(0, 1).toUpperCase())}</span>`;
-    return `<span class="presence-av" title="${escHtml(u.name || '')}">${inner}</span>`;
-  }).join('');
-  if (others.length > MAX) {
-    html += `<span class="presence-av presence-more" title="${others.length - MAX} more">+${others.length - MAX}</span>`;
-  }
-  el.innerHTML = html;
+  if (el) el.innerHTML = presenceHtml(data);
 }
 
 // ── Theme system ──────────────────────────────────────────────────────────────
