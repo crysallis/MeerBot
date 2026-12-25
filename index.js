@@ -2,6 +2,7 @@ require('dotenv').config();
 const { commandFiles } = require('./utils/commandFiles');
 const { Client, GatewayIntentBits, Partials, MessageFlags, ActivityType } = require('discord.js');
 const { initJobScheduler } = require('./utils/jobScheduler');
+const { startScanReporter } = require('./utils/scanReporter');
 const { logCommand } = require('./utils/commandLogger');
 const { scheduleCommandAutoDelete } = require('./utils/autoDelete');
 const { handleMessage } = require('./utils/messageReactions');
@@ -71,6 +72,7 @@ client.once('clientReady', () => {
   console.log(`Ready. Logged in as ${client.user?.tag}`);
   client.user.setActivity('DM me for help or use the /help command', { type: ActivityType.Playing });
   initJobScheduler(client);
+  startScanReporter(client);
   // guildMemberRemove carries roles only for members already in the cache
   for (const guild of client.guilds.cache.values()) {
     guild.members.fetch().catch(err => console.error(`[memberLeave] member cache warm failed: ${err.message}`));

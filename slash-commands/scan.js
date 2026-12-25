@@ -181,11 +181,12 @@ function scanOutcome(out, error) {
 }
 
 function scanReport(out, failed) {
+	const saved = out.snapshotSaved === false ? "some modes saved" : "the member snapshot saved";
 	const lines = failed
 		? [out.aborted.length
-			? "⚠️ Scan partly done · the member snapshot saved, then a mode got stuck."
-			: "⚠️ Scan partly done · the member snapshot saved, then the scan stopped early."]
-		: ["✅ Scan complete!", out.done || "Snapshot saved."];
+			? `⚠️ Scan partly done · ${saved}, then a mode got stuck.`
+			: `⚠️ Scan partly done · ${saved}, then the scan stopped early.`]
+		: ["✅ Scan complete!", out.done || (out.snapshotSaved === false ? null : "Snapshot saved.")].filter(Boolean);
 	if (failed && out.done) lines.push(out.done);
 	lines.push(...out.modeResults.map((l) => `· ${l}`));
 	if (failed && out.aborted.length) lines.push(`· Stopped: ${out.aborted.join("; ")} · the modes after it did not run.`);
@@ -195,6 +196,11 @@ function scanReport(out, failed) {
 	}
 	if (failed && out.logFile) lines.push(`Log: \`logs/${out.logFile}\``);
 	return chunkLines(lines, MESSAGE_MAX);
+}
+
+function clashfrontsReviewPing(reviewNames, modes, reviewerId) {
+	if (!reviewNames.length || !reviewerId || !modes.includes("clashfronts")) return null;
+	return `<@${reviewerId}> ⚠️ Clashfronts scan had unresolved names (see above) · review before running \`/clashfronts remind\` to avoid pinging someone who already signed up.`;
 }
 
 function failureReport(out, error) {
@@ -291,4 +297,7 @@ module.exports.readScanOutput = readScanOutput;
 module.exports.scanReport = scanReport;
 module.exports.scanOutcome = scanOutcome;
 module.exports.failureReport = failureReport;
+module.exports.clashfrontsReviewPing = clashfrontsReviewPing;
+module.exports.runPostScanSteps = runPostScanSteps;
+module.exports.getReviewerDiscordId = getReviewerDiscordId;
 module.exports.modeOptionName = modeOptionName;
