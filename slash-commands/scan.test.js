@@ -3,8 +3,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const botConfig = require('../utils/botConfig');
 const Database = require('better-sqlite3');
-const { MODE_OUTPUT_RE, MODE_FLAGS, resolveModeFlags, readScanOutput, scanReport, scanOutcome, failureReport, modeOptionName } = require('./scan');
+const scanCmd = require('./scan');
+const { MODE_OUTPUT_RE, MODE_FLAGS, resolveModeFlags, scanReport, failureReport, modeOptionName, scanArgs, nothingToRun, launchSpec } = scanCmd;
 const { loadInactiveRows } = require('../utils/inactivity');
+const { rowToReport } = require('../utils/scanRuns');
+const report = (row) => rowToReport({ review_names: '[]', mode_results: '[]', ...row });
 
 test('MODE_OUTPUT_RE matches every mode result line, including the damage scan', () => {
 	assert.ok(MODE_OUTPUT_RE.test('GUILD_DUEL_DAMAGE: saved 40 entries for period 2026-10-19.'));
@@ -84,63 +87,19 @@ test('loadInactiveRows passes the last seen time through for the warning streak 
 	assert.equal(byId[2].last_seen_approx, null);
 });
 
-const CLEAN_RUN = [
-	'LOG_FILE: scan-20261225-070000.log',
-	'Reading guild list...',
-	'Saved to DB as snapshot #42',
-	'REVIEW_NAMES: Foo, Bar',
-	'HORN_RALLY: saved 41 attendees for 2026-12-19 (44 names read).',
-	'REVIEW_NAMES: Bar, Baz',
-	'Done. 87 members.',
-].join('\r\n');
-
-test('readScanOutput reads a clean run', () => {
-	const out = readScanOutput(CLEAN_RUN);
-	assert.equal(out.busy, null);
-	assert.equal(out.snapshotSaved, true);
-	assert.equal(out.done, 'Done. 87 members.');
-	assert.equal(out.logFile, 'scan-20261225-070000.log');
-	assert.deepEqual(out.aborted, []);
-	assert.deepEqual(out.reviewNames, ['Foo', 'Bar', 'Baz']);
-	assert.deepEqual(out.modeResults, ['HORN_RALLY: saved 41 attendees for 2026-12-19 (44 names read).']);
-	assert.equal(scanOutcome(out, null), 'complete');
-});
-
-test('readScanOutput spots a busy scan, which never counts as a failure', () => {
-	const out = readScanOutput('SCAN_BUSY: another scan (pid 1234) started 2026-12-25T07:00:00Z\n');
-	assert.equal(out.busy, 'another scan (pid 1234) started 2026-12-25T07:00:00Z');
-	assert.equal(scanOutcome(out, new Error('exit 4')), 'busy');
-});
-
-test('a mode stuck after the snapshot saved is a partial success, so the follow-ups still run', () => {
-	const out = readScanOutput([
-		'LOG_FILE: scan-20261225-070000.log',
-		'Saved to DB as snapshot #42',
-		'ARENA: saved 30 entries.',
-		'MODE_ABORTED: horn_rally (stuck on the same screen)',
-	].join('\n'));
-	assert.equal(out.snapshotSaved, true);
-	assert.deepEqual(out.aborted, ['horn_rally (stuck on the same screen)']);
-	assert.equal(scanOutcome(out, new Error('exit 3')), 'partial');
+test('a mode stuck after the snapshot saved reports partly done with the stopped mode and the log', () => {
+	const out = report({ snapshot_id: 42, log_file: 'scan-20261225-070000.log', mode_results: '["ARENA: saved 30 entries."]', aborted: 'horn_rally (stuck on the same screen)' });
 	const reply = scanReport(out, true).join('\n');
-	assert.match(reply, /partly done/);
+	assert.match(reply, /partly done · the member snapshot saved/);
 	assert.match(reply, /Stopped: horn_rally \(stuck on the same screen\)/);
 	assert.match(reply, /ARENA: saved 30 entries/);
 	assert.match(reply, /logs\/scan-20261225-070000\.log/);
 });
 
-test('a stop before the snapshot saved is a failure and skips the follow-ups', () => {
-	const out = readScanOutput('LOG_FILE: scan-x.log\nMODE_ABORTED: guild (stuck on the same screen)\n');
-	assert.equal(out.snapshotSaved, false);
-	assert.equal(scanOutcome(out, new Error('exit 3')), 'failed');
-	assert.equal(scanOutcome(readScanOutput(''), new Error('spawn python ENOENT')), 'failed');
-});
-
-test('MODE_FAILED lines show in the report and a run without a log line still reports', () => {
-	const out = readScanOutput('Saved to DB as snapshot #1\nMODE_FAILED: arena - boom\nDone.');
-	assert.equal(out.logFile, null);
-	const reply = scanReport(out, false).join('\n');
+test('MODE_FAILED lines show in the report and a complete run has no log line', () => {
+	const reply = scanReport(report({ snapshot_id: 1, member_count: 87, mode_results: '["MODE_FAILED: arena - boom"]', log_file: 'scan-x.log' }), false).join('\n');
 	assert.match(reply, /Scan complete/);
+	assert.match(reply, /Done\. Captured 87 members\./);
 	assert.match(reply, /MODE_FAILED: arena - boom/);
 	assert.doesNotMatch(reply, /Log:/);
 });
@@ -158,13 +117,13 @@ test('every mode flag maps to a valid slash option name', () => {
 });
 
 test('a stop without a watchdog line says the scan stopped early, not that a mode got stuck', () => {
-	const reply = scanReport(readScanOutput('Saved to DB as snapshot #1\n'), true).join('\n');
+	const reply = scanReport(report({ snapshot_id: 1 }), true).join('\n');
 	assert.match(reply, /stopped early/);
 	assert.doesNotMatch(reply, /got stuck/);
 });
 
 test('the failure message stays under Discord\'s 2000 characters with a long error and output', () => {
-	const out = readScanOutput(['LOG_FILE: scan-20261225-070000.log', ...Array.from({ length: 40 }, (_, i) => `line ${i} ${'x'.repeat(300)}`)].join('\n'));
+	const out = report({ log_file: 'scan-20261225-070000.log', output_tail: Array.from({ length: 15 }, (_, i) => `line ${i} ${'x'.repeat(300)}`).join('\n') });
 	const msg = failureReport(out, new Error('E'.repeat(5000)));
 	assert.ok(msg.length <= 2000, `length ${msg.length}`);
 	assert.match(msg, /logs\/scan-20261225-070000\.log/);
@@ -174,9 +133,42 @@ test('the failure message stays under Discord\'s 2000 characters with a long err
 test('a long scan report splits into messages under 2000 characters each', () => {
 	const names = Array.from({ length: 300 }, (_, i) => `Name${i}`).join(', ');
 	const modes = Array.from({ length: 10 }, (_, i) => `ARENA: saved ${i} ${'y'.repeat(250)}`);
-	const out = readScanOutput(['Saved to DB as snapshot #1', ...modes, `REVIEW_NAMES: ${names}`, 'Done.'].join('\n'));
+	const out = report({ snapshot_id: 1, member_count: 87, mode_results: JSON.stringify(modes), review_names: JSON.stringify(names.split(', ')) });
 	const parts = scanReport(out, false);
 	assert.ok(parts.length > 1);
 	for (const p of parts) assert.ok(p.length <= 2000, `length ${p.length}`);
 	assert.match(parts[0], /Scan complete/);
+});
+
+test('scanArgs includes --guild unless guild is false and always ends with the run id', () => {
+	assert.deepEqual(scanArgs({ script: 'C:/m/src/scraper.py', guild: true, modeFlags: ['--arena'], runId: 12 }),
+		['C:/m/src/scraper.py', '--guild', '--arena', '--run-id', '12']);
+	assert.deepEqual(scanArgs({ script: 's.py', guild: false, modeFlags: ['--horn-rally'], runId: 3 }),
+		['s.py', '--horn-rally', '--run-id', '3']);
+});
+
+test('the guild option exists, is boolean and optional', () => {
+	const opts = scanCmd.data.toJSON().options;
+	const guild = opts.find((o) => o.name === 'guild');
+	assert.ok(guild, 'guild option missing');
+	assert.equal(guild.type, 5);
+	assert.ok(!guild.required);
+	assert.equal(opts.length, 11);
+	for (const o of opts) assert.ok(o.description.length <= 100, `${o.name} description too long`);
+});
+
+test('nothing to run only when the roster scan is off and no modes resolved', () => {
+	assert.equal(nothingToRun(false, []), true);
+	assert.equal(nothingToRun(false, ['--arena']), false);
+	assert.equal(nothingToRun(true, []), false);
+});
+
+test('launchSpec runs the scraper through cmd start so a bot restart does not kill it', () => {
+	const spec = launchSpec('C:/m/venv/Scripts/python.exe', ['C:/m/src/scraper.py', '--guild', '--run-id', '5'], 'C:/m/src');
+	assert.equal(spec.file, 'cmd.exe');
+	assert.deepEqual(spec.args, ['/d', '/c', 'start', '""', '/b', 'C:/m/venv/Scripts/python.exe', 'C:/m/src/scraper.py', '--guild', '--run-id', '5']);
+	assert.equal(spec.options.detached, true);
+	assert.equal(spec.options.stdio, 'ignore');
+	assert.equal(spec.options.windowsHide, true);
+	assert.equal(spec.options.cwd, 'C:/m/src');
 });

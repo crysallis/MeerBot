@@ -1,5 +1,7 @@
 const { SlashCommandBuilder, EmbedBuilder, MessageFlags } = require("discord.js");
-const { execFile, exec } = require("child_process");
+const { spawn, exec } = require("child_process");
+const path = require("path");
+const scanRuns = require("../utils/scanRuns");
 const db = require("../utils/db");
 const { pickColor } = require("../utils/colors");
 const { enforce, enforcePermissions } = require("../utils/permissions");
@@ -37,18 +39,19 @@ function resolveModeFlags(getConfig, picks = {}) {
 		.map(([, flag]) => flag);
 }
 
-function readScanOutput(stdout) {
-	const lines = String(stdout ?? "").split("\n").map((l) => l.replace(/\r$/, ""));
-	const after = (prefix) => lines.filter((l) => l.startsWith(prefix)).map((l) => l.slice(prefix.length).trim());
+function scanArgs({ script, guild, modeFlags, runId }) {
+	return [script, ...(guild ? ["--guild"] : []), ...modeFlags, "--run-id", String(runId)];
+}
+
+function nothingToRun(guild, modeFlags) {
+	return guild === false && modeFlags.length === 0;
+}
+
+function launchSpec(python, args, cwd) {
 	return {
-		lines,
-		busy: after("SCAN_BUSY:")[0] ?? null,
-		snapshotSaved: lines.some((l) => l.includes("Saved to DB as snapshot")),
-		done: lines.find((l) => l.includes("Done.")) ?? lines.find((l) => l.includes("Saved to DB as snapshot")) ?? null,
-		aborted: after("MODE_ABORTED:"),
-		logFile: after("LOG_FILE:")[0] ?? null,
-		reviewNames: [...new Set(after("REVIEW_NAMES:").flatMap((l) => l.split(",")).map((n) => n.trim()).filter(Boolean))],
-		modeResults: lines.filter((l) => MODE_OUTPUT_RE.test(l)).map((l) => l.trim()),
+		file: "cmd.exe",
+		args: ["/d", "/c", "start", '""', "/b", python, ...args],
+		options: { cwd, detached: true, stdio: "ignore", windowsHide: true },
 	};
 }
 
@@ -174,12 +177,6 @@ async function runPostScanSteps(client, channel) {
 	}
 }
 
-function scanOutcome(out, error) {
-	if (out.busy) return "busy";
-	if (!out.snapshotSaved) return "failed";
-	return error ? "partial" : "complete";
-}
-
 function scanReport(out, failed) {
 	const saved = out.snapshotSaved === false ? "some modes saved" : "the member snapshot saved";
 	const lines = failed
@@ -216,7 +213,11 @@ module.exports = {
 	data: (() => {
 		const cmd = new SlashCommandBuilder()
 			.setName("scan")
-			.setDescription("Trigger a guild member scan (requires game open on BlueStacks)");
+			.setDescription("Trigger a guild member scan (requires game open on BlueStacks)")
+			.addBooleanOption((o) => o
+				.setName("guild")
+				.setDescription("Roster scan: false skips it this run (default: on)")
+				.setRequired(false));
 		for (const [key, flag] of Object.entries(MODE_FLAGS)) {
 			const label = (botConfig.CONFIG_META[key]?.label ?? key).replace(/\s+Scan$/i, "");
 			cmd.addBooleanOption((o) => o
@@ -242,8 +243,15 @@ module.exports = {
 			return [name, interaction.options.getBoolean(name)];
 		}));
 		const modeFlags = resolveModeFlags(botConfig.get, picks);
-		const modeList = modeFlags.length ? ` + ${modeFlags.map((f) => f.slice(2)).join(", ")}` : "";
-		await interaction.reply(`⏳ Scan started (guild${modeList}) · results will be posted here when done.`);
+		const guild = interaction.options.getBoolean("guild") ?? true;
+		if (nothingToRun(guild, modeFlags)) {
+			return interaction.reply({
+				content: "Nothing to run · the roster scan is off and no scan modes are on. Turn a mode on for this run (e.g. `horn_rally:true`).",
+				flags: MessageFlags.Ephemeral,
+			});
+		}
+		const names = [...(guild ? ["guild"] : []), ...modeFlags.map((f) => f.slice(2))];
+		await interaction.reply(`⏳ Scan started (${names.join(", ")}) · results will be posted here when done.`);
 
 		await new Promise((resolve) => {
 			exec("adb devices", (_err, stdout) => {
@@ -252,52 +260,35 @@ module.exports = {
 			});
 		});
 
-		const channel = interaction.channel;
-		execFile(PYTHON, [SCAN_SCRIPT(), "--guild", ...modeFlags], { cwd: require("path").dirname(SCAN_SCRIPT()) }, async (error, stdout) => {
-			let out;
-			let outcome;
-			try {
-				out = readScanOutput(stdout);
-				outcome = scanOutcome(out, error);
-				if (outcome === "busy") {
-					return await channel.send(`⏳ A scan is already running (${out.busy}) · this one did not start.`);
-				}
-				if (outcome === "failed") {
-					console.error("Scan error:", error);
-					return await channel.send(failureReport(out, error));
-				}
-				if (outcome === "partial") console.error("Scan ended early after saving the snapshot:", error.message);
-
-				for (const part of scanReport(out, outcome === "partial")) await channel.send(part);
-
-				// Clashfronts unresolved names are higher-stakes than other modes: a
-				// dropped/unmatched signup means /clashfronts remind could publicly
-				// ping someone who already signed up. Ping crysallis directly rather
-				// than relying on the general reviewNames note above.
-				if (out.reviewNames.length && modeFlags.includes("--clashfronts")) {
-					const reviewerId = getReviewerDiscordId();
-					if (reviewerId) {
-						await channel.send(
-							`<@${reviewerId}> ⚠️ Clashfronts scan had unresolved names (see above) · review before running \`/clashfronts remind\` to avoid pinging someone who already signed up.`
-						);
-					}
-				}
-			} catch (err) {
-				console.error("[Scan] Reporting the scan failed:", err);
-			}
-			if (outcome === "partial" || outcome === "complete") await runPostScanSteps(interaction.client, channel);
+		const runId = scanRuns.createDiscordRun(db, {
+			channelId: interaction.channelId,
+			requestedBy: interaction.user.id,
+			modes: names.map((n) => n.replace(/-/g, "_")),
 		});
+		const spec = launchSpec(PYTHON, scanArgs({ script: SCAN_SCRIPT(), guild, modeFlags, runId }), path.dirname(SCAN_SCRIPT()));
+		try {
+			const child = spawn(spec.file, spec.args, spec.options);
+			child.on("error", (err) => {
+				console.error("[Scan] Launch failed:", err);
+				scanRuns.markLost(db, runId, new Date(), `could not start (${err.message})`);
+			});
+			child.unref();
+		} catch (err) {
+			console.error("[Scan] Launch failed:", err);
+			scanRuns.markLost(db, runId, new Date(), `could not start (${err.message})`);
+		}
 	},
 };
 
 module.exports.MODE_OUTPUT_RE = MODE_OUTPUT_RE;
 module.exports.MODE_FLAGS = MODE_FLAGS;
 module.exports.resolveModeFlags = resolveModeFlags;
-module.exports.readScanOutput = readScanOutput;
 module.exports.scanReport = scanReport;
-module.exports.scanOutcome = scanOutcome;
 module.exports.failureReport = failureReport;
 module.exports.clashfrontsReviewPing = clashfrontsReviewPing;
 module.exports.runPostScanSteps = runPostScanSteps;
 module.exports.getReviewerDiscordId = getReviewerDiscordId;
 module.exports.modeOptionName = modeOptionName;
+module.exports.scanArgs = scanArgs;
+module.exports.nothingToRun = nothingToRun;
+module.exports.launchSpec = launchSpec;
