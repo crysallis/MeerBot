@@ -2,60 +2,9 @@ require('dotenv').config();
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const translationRelayHandlerModule = require('./translationRelayHandler');
-const { stripCodeFence, truncateQuote, processTranslationRelay } = translationRelayHandlerModule;
+const { truncateQuote, processTranslationRelay } = translationRelayHandlerModule;
 const { WebhookClient } = require('discord.js');
 const db = require('../db');
-
-test('stripCodeFence leaves plain JSON unchanged', () => {
-    const input = '{"English":"hello","Spanish":"hola"}';
-    assert.equal(stripCodeFence(input), input);
-});
-
-test('stripCodeFence unwraps a ```json fenced block', () => {
-    const input = '```json\n{"English":"hello"}\n```';
-    assert.equal(stripCodeFence(input), '{"English":"hello"}');
-});
-
-test('stripCodeFence unwraps a bare ``` fenced block (no json tag)', () => {
-    const input = '```\n{"English":"hello"}\n```';
-    assert.equal(stripCodeFence(input), '{"English":"hello"}');
-});
-
-test('stripCodeFence does not strip backticks that only appear inside a JSON string value', () => {
-    const input = '{"English":"use the `/scan` command"}';
-    assert.equal(stripCodeFence(input), input);
-});
-
-const { parseTranslationJson } = translationRelayHandlerModule;
-const GOOD = '{"English":["hello"],"Spanish":["hola"]}';
-const GOOD_PARSED = { English: ['hello'], Spanish: ['hola'] };
-
-test('parseTranslationJson parses clean and fenced JSON', () => {
-    assert.deepEqual(parseTranslationJson(GOOD), GOOD_PARSED);
-    assert.deepEqual(parseTranslationJson('```json\n' + GOOD + '\n```'), GOOD_PARSED);
-});
-
-test('parseTranslationJson ignores a trailing note after valid JSON', () => {
-    assert.deepEqual(parseTranslationJson(GOOD + '\n\n(Note: kept the emoji as-is.)'), GOOD_PARSED);
-});
-
-test('parseTranslationJson keeps the first object when a second one follows', () => {
-    assert.deepEqual(parseTranslationJson(GOOD + '\n{"English":["again"]}'), GOOD_PARSED);
-});
-
-test('parseTranslationJson ignores prose before the object', () => {
-    assert.deepEqual(parseTranslationJson('Here you go:\n' + GOOD), GOOD_PARSED);
-});
-
-test('parseTranslationJson is not fooled by braces and escaped quotes inside strings', () => {
-    const tricky = '{"English":["use {braces} and \\"quotes\\" }"]} trailing }';
-    assert.deepEqual(parseTranslationJson(tricky), { English: ['use {braces} and "quotes" }'] });
-});
-
-test('parseTranslationJson throws and quotes the raw reply when no object can be recovered', () => {
-    assert.throws(() => parseTranslationJson('sorry, I cannot translate that'), /raw reply starts: "sorry, I cannot translate that"/);
-    assert.throws(() => parseTranslationJson('{"English":["cut off'), /raw reply starts/);
-});
 
 test('truncateQuote leaves short text unchanged', () => {
     const input = 'a short message';

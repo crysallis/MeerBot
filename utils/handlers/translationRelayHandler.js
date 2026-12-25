@@ -2,7 +2,7 @@ const { WebhookClient } = require('discord.js');
 const db = require('../db');
 const botConfig = require('../botConfig');
 const { splitForDiscord, outputTokenBudget, DISCORD_CONTENT_MAX_LEN } = require('../relayLimits');
-const { complete, extractJson, stripCodeFence } = require('../claude');
+const { complete } = require('../claude');
 
 const QUOTE_MAX_LEN = 100;
 
@@ -83,31 +83,37 @@ async function sendViaWebhook(channelRow, channel, payload) {
     }
 }
 
-const parseTranslationJson = extractJson;
+function translationSchema(targetLanguages) {
+    const lines = { type: 'array', items: { type: 'string' } };
+    return {
+        type: 'object',
+        properties: Object.fromEntries(targetLanguages.map(lang => [lang, lines])),
+        required: [...targetLanguages],
+        additionalProperties: false,
+    };
+}
 
 async function callClaude(sourceLanguage, targetLanguages, lines, refId) {
     const numberedLines = lines.map((l, i) => `${i + 1}. ${l}`).join('\n');
-    const { text: raw } = await complete({
+    const { data: parsed } = await complete({
         feature: 'translation',
         refId,
         targetCount: targetLanguages.length,
         maxTokens: outputTokenBudget(lines, targetLanguages.length),
         effort: 'low',
+        schema: translationSchema(targetLanguages),
         system: [
             'You are a chat relay bot, translating casual Discord messages for a gaming guild based on AFK Journey.',
             'Preserve tone, slang, and emotes/emoji as-is where they don\'t need translation.',
             'Keep Discord mention syntax (<@id>, <#id>) and custom emoji syntax (<:name:id>) completely unchanged.',
             'The message is a numbered list of one or more lines, all from the same person, sent in order.',
-            'Output ONLY a JSON object mapping each requested language name to an ARRAY of translated strings,',
-            'one array entry per input line, in the same order -- never a single string, even for one line.',
-            'Output raw JSON with no markdown formatting -- do not wrap it in ```json or any code fence.',
+            'Reply with each requested language mapped to an array of translated strings, one entry per input line, in the same order.',
         ].join(' '),
         messages: [{
             role: 'user',
             content: `Source language: ${sourceLanguage}\nTarget languages: ${targetLanguages.join(', ')}\n\nMessage (${lines.length} line(s)):\n${numberedLines}`,
         }],
     });
-    const parsed = parseTranslationJson(raw);
     for (const lang of targetLanguages) {
         if (!Array.isArray(parsed[lang]) || parsed[lang].length !== lines.length) {
             throw new Error(`Expected an array of ${lines.length} line(s) for ${lang}, got: ${JSON.stringify(parsed[lang])}`);
@@ -596,4 +602,4 @@ async function handleTranslationDeleteSync(message, client) {
     });
 }
 
-module.exports = { isRelayChannel, forgetDeadWebhook,handleTranslationRelay, processTranslationRelay, stripCodeFence, parseTranslationJson, truncateQuote, takeBatch, openBatches, callClaude, handleTranslationReactionSync, handleTranslationEditSync, handleTranslationDeleteSync, rebuildBatchAfterChange, resyncRelayGroup, enqueueRelay, relayQueues };
+module.exports = { isRelayChannel, forgetDeadWebhook,handleTranslationRelay, processTranslationRelay, truncateQuote, translationSchema, takeBatch, openBatches, callClaude, handleTranslationReactionSync, handleTranslationEditSync, handleTranslationDeleteSync, rebuildBatchAfterChange, resyncRelayGroup, enqueueRelay, relayQueues };

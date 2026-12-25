@@ -46,17 +46,6 @@ test('complete() refuses a call with no feature, so nothing goes unrecorded', as
     await assert.rejects(claude.complete({ messages: [] }), /feature/);
 });
 
-test('extractJson reads fenced JSON and falls back to the first complete object', () => {
-    assert.deepEqual(claude.extractJson('```json\n{"a":1}\n```'), { a: 1 });
-    assert.deepEqual(claude.extractJson('{"a":[1]}\n\nNote: done {"b":2}'), { a: [1] });
-    assert.deepEqual(claude.extractJson('Sure! {"a":"x}y"} hope that helps'), { a: 'x}y' });
-    assert.throws(() => claude.extractJson('no json here'), /raw reply starts/);
-});
-
-test('jsonObjects yields every complete object in order, skipping broken ones', () => {
-    assert.deepEqual([...claude.jsonObjects('a {"x":1} b {bad} c {"y":{"z":2}}')], [{ x: 1 }, { y: { z: 2 } }]);
-});
-
 async function withFakeResponse(response, fn) {
     const saved = MessagesProto.create;
     MessagesProto.create = async () => ({ usage: { input_tokens: 5, output_tokens: 3 }, ...response });
@@ -83,5 +72,29 @@ test('complete() ignores thinking blocks and returns only the text', async () =>
     const { text } = await withFakeResponse({ stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: 'hmm' }, { type: 'text', text: 'answer' }] },
         () => claude.complete({ feature: 'translation', refId, messages: [{ role: 'user', content: 'hi' }] }));
     assert.equal(text, 'answer');
+    db.prepare('DELETE FROM claude_usage WHERE ref_id = ?').run(refId);
+});
+
+test('complete() with a schema sends it as output_config.format and returns the parsed data', async () => {
+    const schema = { type: 'object', properties: { a: { type: 'integer' } }, required: ['a'], additionalProperties: false };
+    const saved = MessagesProto.create;
+    const sent = [];
+    MessagesProto.create = async body => {
+        sent.push(body);
+        return { stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '{"a":1}' }] };
+    };
+    const refId = `claude-schema-${Date.now()}`;
+    try {
+        const { data } = await claude.complete({ feature: 'translation', refId, messages: [], effort: 'low', schema });
+        assert.deepEqual(data, { a: 1 });
+        assert.deepEqual(sent[0].output_config, { effort: 'low', format: { type: 'json_schema', schema } });
+    } finally { MessagesProto.create = saved; }
+    db.prepare('DELETE FROM claude_usage WHERE ref_id = ?').run(refId);
+});
+
+test('complete() with a schema throws and quotes the raw reply when it is not JSON', async () => {
+    const refId = `claude-schema-bad-${Date.now()}`;
+    await withFakeResponse({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'not json' }] }, () =>
+        assert.rejects(claude.complete({ feature: 'translation', refId, messages: [], schema: { type: 'object' } }), /raw reply starts: "not json"/));
     db.prepare('DELETE FROM claude_usage WHERE ref_id = ?').run(refId);
 });

@@ -51,3 +51,30 @@ test('the newsletter writes on Sonnet at medium effort with a 16000 cap', () => 
     const { NEWSLETTER_REQUEST } = require('../slash-commands/newsletter');
     assert.deepEqual(NEWSLETTER_REQUEST, { model: claude.MODELS.writer, effort: 'medium', maxTokens: 16000 });
 });
+
+test('the relay sends a schema with one required string array per target language', async () => {
+    const { callClaude } = require('./handlers/translationRelayHandler');
+    const sent = await capture('{"Spanish":["hola"],"Russian":["привет"]}', () => callClaude('English', ['Spanish', 'Russian'], ['hello'], 'relay-test'));
+    const lines = { type: 'array', items: { type: 'string' } };
+    assert.deepEqual(sent[0].output_config.format, {
+        type: 'json_schema',
+        schema: { type: 'object', properties: { Spanish: lines, Russian: lines }, required: ['Spanish', 'Russian'], additionalProperties: false },
+    });
+});
+
+test('Ask sends the {reply, flagged} schema', async () => {
+    const { ASK_SCHEMA } = require('./handlers/askHandler');
+    assert.deepEqual(ASK_SCHEMA, {
+        type: 'object',
+        properties: { reply: { type: 'string' }, flagged: { type: 'boolean' } },
+        required: ['reply', 'flagged'],
+        additionalProperties: false,
+    });
+});
+
+test('the relay still rejects a translation with the wrong number of lines, which a schema cannot express', async () => {
+    const { callClaude } = require('./handlers/translationRelayHandler');
+    await assert.rejects(
+        capture('{"Spanish":["hola"]}', () => callClaude('English', ['Spanish'], ['hello', 'bye'], 'relay-test')),
+        /array of 2 line\(s\) for Spanish/);
+});

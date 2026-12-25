@@ -45,6 +45,7 @@ test('the Ask MeerBot prompt tells the model to answer in the language the membe
     assert.match(sentToClaude[0].system, /same language the member wrote in/i);
     assert.equal(sentToClaude[0].max_tokens, 4096);
     assert.equal(sentToClaude[0].output_config.effort, 'medium');
+    assert.deepEqual(sentToClaude[0].output_config.format, { type: 'json_schema', schema: require('./askHandler').ASK_SCHEMA });
     assert.match(sentToClaude[0].system, /never say you only speak/i);
 });
 
