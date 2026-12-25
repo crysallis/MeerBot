@@ -5,6 +5,7 @@ const { COMMANDS } = require('../../slash-commands/help.js');
 const { buildCapabilitySummary, visibleCommands } = require('./askCapabilities');
 const { getChannelGuideText } = require('../askChannelGuide');
 const { complete } = require('../claude');
+const { truncate } = require('../discordText');
 const { pickColor } = require('../colors');
 const botConfig = require('../botConfig');
 const db = require('../db');
@@ -128,7 +129,7 @@ const ASK_SCHEMA = {
 async function answer({ refId, system, messages }) {
     const { data } = await complete({ feature: 'ask', refId, system, messages, maxTokens: 4096, effort: 'medium', schema: ASK_SCHEMA });
     return {
-        text: data.reply.trim() || "I couldn't come up with an answer to that — try `/help` for the full command list.",
+        text: truncate(data.reply.trim(), 2000 - REPORT_HINT.length) || "I couldn't come up with an answer to that — try `/help` for the full command list.",
         flagged: data.flagged,
     };
 }

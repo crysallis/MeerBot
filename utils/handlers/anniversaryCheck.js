@@ -48,7 +48,9 @@ Rules:
 - Output only the message body, no title, no quotes around it`,
             }],
         });
-        return raw.replace(ingameName, mention);
+        const text = raw.replace(ingameName, mention);
+        if (text.length > 4096) throw new Error(`message is ${text.length} chars, over the embed limit`);
+        return text;
     } catch (err) {
         console.error('[AnniversaryCheck] Claude generation failed, using fallback:', err.message);
         const yearLabel2 = `${years} year${years === 1 ? '' : 's'}`;

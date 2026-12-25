@@ -78,3 +78,18 @@ test('the relay still rejects a translation with the wrong number of lines, whic
         capture('{"Spanish":["hola"]}', () => callClaude('English', ['Spanish'], ['hello', 'bye'], 'relay-test')),
         /array of 2 line\(s\) for Spanish/);
 });
+
+test('an OG message too long for an embed falls back to the hand-written one', async () => {
+    const { generateOgMessage } = require('./handlers/anniversaryCheck');
+    let out;
+    await capture('Name '.repeat(1000), async () => { out = await generateOgMessage('Name', 2, '<@1>'); });
+    assert.match(out, /That's not nothing/);
+    assert.ok(out.length <= 4096);
+});
+
+test('the relay schema lists a language once even when two channels share it', () => {
+    const { translationSchema } = require('./handlers/translationRelayHandler');
+    const schema = translationSchema(['Spanish', 'Spanish', 'Russian']);
+    assert.deepEqual(schema.required, ['Spanish', 'Russian']);
+    assert.deepEqual(Object.keys(schema.properties), ['Spanish', 'Russian']);
+});

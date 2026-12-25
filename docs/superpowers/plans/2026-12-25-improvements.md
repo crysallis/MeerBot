@@ -124,6 +124,7 @@ Today both watchdogs end the process with `os._exit(1)` and say nothing about wh
   3. Models, effort and caps together (effort errors on Haiku 4.5), with `outputTokenBudget` recalibrated.
   4. Schemas for the relay and Ask; then, after the live probe, remove the fence and scan helpers.
 - One `pm2 restart meerbot` at the end.
+- Done 2026-12-25: live probe 13 calls, all `end_turn`. The higher caps also got length guards: an Ask reply is cut to fit 2000 characters with the hint, and an OG message over 4096 uses the fallback. The relay schema dedupes languages.
 
 ## Phase 5 · Upgrades (D1 to D4, D5 optional)
 

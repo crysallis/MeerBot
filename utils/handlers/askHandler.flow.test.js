@@ -217,3 +217,10 @@ test('a flagged channel answer is still logged for leadership', async () => {
     assert.equal(replies.length, 1);
     assert.deepEqual(flags.map(f => [f.question, f.source]), [['what is the weather', 'auto']]);
 });
+
+test('a long answer is cut to fit Discord\'s 2000-character limit with the report hint', async () => {
+    const { replies } = await ask(`flow-long-${Date.now()}`, 'tell me everything', { reply: 'word '.repeat(1200), flagged: false });
+    assert.equal(replies.length, 1);
+    assert.ok(replies[0].length <= 2000, `reply was ${replies[0].length} chars`);
+    assert.match(replies[0], /React to this message/);
+});

@@ -16,7 +16,7 @@ Improvement review items C1 to C3 (`docs/superpowers/specs/2026-12-25-improvemen
   - `MODELS.fast` moves from `claude-haiku-4-5` to `claude-haiku-5-5` (relay, Ask, OG message).
   - `MODELS.writer` moves from `claude-sonnet-4-6` to `claude-sonnet-5-6` (newsletter).
 
-  Both new models always think, and thinking counts against `max_tokens`. Haiku 5.5's tokenizer reads the same text as about 30% more tokens.
+  Both new models think adaptively by default (only Sonnet 5.6 cannot turn it off), and thinking counts against `max_tokens`. Haiku 5.5's tokenizer reads the same text as about 30% more tokens.
 - **`complete()` gains `effort` and `schema`.**
   - Both go out in `output_config`.
   - It stays on `messages.create` with a raw JSON schema, so there is no zod and the prototype test stubs keep working.

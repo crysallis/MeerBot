@@ -85,10 +85,11 @@ async function sendViaWebhook(channelRow, channel, payload) {
 
 function translationSchema(targetLanguages) {
     const lines = { type: 'array', items: { type: 'string' } };
+    const languages = [...new Set(targetLanguages)];
     return {
         type: 'object',
-        properties: Object.fromEntries(targetLanguages.map(lang => [lang, lines])),
-        required: [...targetLanguages],
+        properties: Object.fromEntries(languages.map(lang => [lang, lines])),
+        required: languages,
         additionalProperties: false,
     };
 }
