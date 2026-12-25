@@ -103,6 +103,8 @@ Today both watchdogs end the process with `os._exit(1)` and say nothing about wh
 - **B8:** drop `env_file` from the live apps in `ecosystem.config.js`.
 - **B4:** a project skill that runs the tests, builds the changed dists and prints the PM2 restarts the changed paths need.
 
+**Done (2026-12-25).** B8: `env_file` dropped from `ecosystem.config.js`. B3: `githooks/pre-push` runs `npm test` (enable with `git config core.hooksPath githooks`) and copies the real `guild.db` through the new `TEST_SOURCE_DB` override, so the test checkout gets main's result; verified it blocks a failing test and passed on its first real push. B4: `.claude/skills/release` plus `scripts/release-check.js` (changed paths to builds and PM2 restarts, 10 tests; `utils/` restarts all three, `docs/bot-guide.md` restarts the bot, command changes note the admin subcommand cache). B1: bot CLAUDE.md 105 KB to 23 KB, miner 56 KB to 20 KB, the write-ups moved verbatim into each ARCHITECTURE.md "Reference detail"; every backticked identifier from the old files is in one of the two, and every table is still named. The doc-role memories were updated so CLAUDE.md does not regrow.
+
 ## Phase 3 · Scan results handed over through the DB (A2)
 
 - The miner writes a `scan_runs` row: start, end, exit status, snapshot id, review names, per-mode results, log file.
