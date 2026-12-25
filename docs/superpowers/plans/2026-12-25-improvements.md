@@ -118,6 +118,12 @@ Today both watchdogs end the process with `os._exit(1)` and say nothing about wh
 - Haiku 5.5 and Sonnet 5.6, with effort set and the `max_tokens` caps re-checked.
 - Structured outputs for the relay and Ask JSON.
 - SDK 1.x, in one pass.
+- Design: `docs/superpowers/specs/2026-12-25-claude-api-upgrade-design.md`. Commits, each test-first with a green suite:
+  1. `complete()` rejects refusal, `max_tokens`, `schema_enforcement_failed` and empty replies after recording usage.
+  2. SDK 1.x (check the CommonJS require and the prototype stubs).
+  3. Models, effort and caps together (effort errors on Haiku 4.5), with `outputTokenBudget` recalibrated.
+  4. Schemas for the relay and Ask; then, after the live probe, remove the fence and scan helpers.
+- One `pm2 restart meerbot` at the end.
 
 ## Phase 5 · Upgrades (D1 to D4, D5 optional)
 
