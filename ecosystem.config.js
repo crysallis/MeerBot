@@ -4,7 +4,6 @@ module.exports = {
             name: 'meerbot',
             script: 'index.js',
             cwd: __dirname,
-            env_file: '.env',
             watch: false,
             restart_delay: 3000,
         },
@@ -12,14 +11,12 @@ module.exports = {
             name: 'meerbot-admin',
             script: 'admin/server.js',
             cwd: __dirname,
-            env_file: '.env',
             watch: false,
         },
         {
             name: 'meerbot-stats',
             script: 'stats/server.js',
             cwd: __dirname,
-            env_file: '.env',
             watch: false,
         },
         // Test bot: separate Discord application + test server, isolated DB

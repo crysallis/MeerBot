@@ -10,7 +10,7 @@ let dir;
 
 export async function globalSetup() {
     require('dotenv').config({ path: path.join(root, '.env'), quiet: true });
-    const source = process.env.GUILD_DB_PATH || path.join(root, '../AFKDataMining/guild.db');
+    const source = process.env.TEST_SOURCE_DB || process.env.GUILD_DB_PATH || path.join(root, '../AFKDataMining/guild.db');
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meerbot-test-'));
     const copy = path.join(dir, 'guild.db');
     const Database = require('better-sqlite3');

@@ -1,0 +1,15 @@
+#!/bin/sh
+# Runs the full test suite before every push and blocks the push if it fails.
+# The suite copies a source DB to a temp file; always copy the real guild.db
+# (next to this checkout) so the test checkout, whose guild.test.db lacks newer
+# miner columns, gets the same result as main. Skip once with --no-verify.
+root=$(git rev-parse --show-toplevel) || exit 1
+cd "$root" || exit 1
+TEST_SOURCE_DB="$root/../AFKDataMining/guild.db" npm test --silent > "${TMPDIR:-/tmp}/meerbot-pre-push.log" 2>&1
+status=$?
+grep -E '^ℹ (tests|pass|fail) ' "${TMPDIR:-/tmp}/meerbot-pre-push.log"
+if [ $status -ne 0 ]; then
+    echo "pre-push: npm test failed (exit $status), push blocked. Failures:" >&2
+    grep -E '^not ok|✖' "${TMPDIR:-/tmp}/meerbot-pre-push.log" | head -20 >&2
+    exit 1
+fi
