@@ -111,6 +111,8 @@ Today both watchdogs end the process with `os._exit(1)` and say nothing about wh
 - The bot runs the follow-ups from a finished row, instead of from a live `execFile` callback. A bot restart mid-scan, or a scan started outside Discord, then still gets its follow-ups.
 - Design doc first, since it changes the contract between the repos.
 
+**Done (2026-12-25).** Design `docs/superpowers/specs/2026-12-25-scan-runs-handoff-design.md`, plan `docs/superpowers/plans/2026-12-25-scan-runs-handoff.md`. A `/scan` now survives a bot restart: the scraper runs outside the bot's process tree, records itself in `scan_runs`, and the bot reports finished Discord runs from the DB once. Terminal runs post nothing. `/scan guild:false` skips the roster scan.
+
 ## Phase 4 · Claude API (C1, C2, C3)
 
 - Haiku 5.5 and Sonnet 5.6, with effort set and the `max_tokens` caps re-checked.

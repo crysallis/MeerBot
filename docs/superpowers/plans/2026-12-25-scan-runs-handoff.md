@@ -35,6 +35,8 @@
 
 ---
 
+**Done (2026-12-25).** Tasks 1 to 5 built natively (ledger in `.superpowers/sdd/2026-12-25-scan-runs-handoff/`). Spike: `cmd /c start` survives a `taskkill /T` of the parent, plain `detached` does not. Bot: `utils/scanRuns.js` (with `parseUtc` for the miner's zoneless timestamps), `utils/scanReporter.js`, `/scan` launch + `guild` option; miner: `run_guard.begin_run`/`finish_run`. `npm test` 678/678, `test_run_guard.py` 80/80, every miner test exits 0. Live checks (Task 6 Step 5) wait on the restart.
+
 ### Task 1: Spike · a detached launch survives a PM2 restart
 
 Throwaway. Decides the launch mechanism; gate for the rest of the plan.
