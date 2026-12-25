@@ -1,6 +1,11 @@
 const LAUNCH_TIMEOUT_MS = 5 * 60000;
 const RUNNING_GRACE_MS = 2 * 60000;
 
+function parseUtc(text) {
+	const s = String(text ?? '');
+	return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : `${s}Z`);
+}
+
 function ensureScanRunsSchema(h) {
 	h.exec(`
 		CREATE TABLE IF NOT EXISTS scan_runs (
@@ -56,7 +61,7 @@ function staleRuns(h, { now = new Date(), isAlive }) {
 		ORDER BY id
 	`).all();
 	return rows.filter((r) => {
-		const age = now.getTime() - Date.parse(r.run_started_at);
+		const age = now.getTime() - parseUtc(r.run_started_at).getTime();
 		if (r.status === 'launching') return age > LAUNCH_TIMEOUT_MS;
 		return age > RUNNING_GRACE_MS && !(r.pid && isAlive(r.pid));
 	});
@@ -90,4 +95,4 @@ function rowToReport(row) {
 	};
 }
 
-module.exports = { ensureScanRunsSchema, createDiscordRun, finishedUnreported, claimRun, staleRuns, markLost, rowToReport };
+module.exports = { parseUtc, ensureScanRunsSchema, createDiscordRun, finishedUnreported, claimRun, staleRuns, markLost, rowToReport };

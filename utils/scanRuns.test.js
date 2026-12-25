@@ -100,3 +100,13 @@ test('rowToReport reads a complete row with a snapshot and survives bad JSON', (
 	assert.deepEqual(out.modeResults, []);
 	assert.deepEqual(out.aborted, []);
 });
+
+test('zoneless timestamps from the miner are read as UTC', () => {
+	const h = fresh();
+	const zoneless = (min) => ago(min).replace('Z', '').replace(/\.\d+$/, '.123456');
+	const old = insert(h, { run_started_at: zoneless(10), origin: 'discord', status: 'running', pid: 101, channel_id: '1' });
+	insert(h, { run_started_at: zoneless(1), origin: 'discord', status: 'running', pid: 101, channel_id: '1' });
+	assert.deepEqual(runs.staleRuns(h, { now: NOW, isAlive: () => false }).map((r) => r.id), [old]);
+	assert.equal(runs.parseUtc('2026-12-25T12:00:00.123456').toISOString(), '2026-12-25T12:00:00.123Z');
+	assert.equal(runs.parseUtc('2026-12-25T12:00:00.000Z').toISOString(), '2026-12-25T12:00:00.000Z');
+});
