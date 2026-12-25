@@ -202,7 +202,7 @@ client.on('interactionCreate', async interaction => {
     if (interaction.replied || interaction.deferred) {
       try { await interaction.editReply(msg); } catch (e) {}
     } else {
-      try { await interaction.reply(msg); } catch (e) {}
+      try { await interaction.reply({ content: msg, flags: MessageFlags.Ephemeral }); } catch (e) {}
     }
   }
 });

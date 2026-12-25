@@ -1,5 +1,3 @@
-const GUILD_COLUMNS = ['guild_role_id', 'leader_role_id', 'category_id', 'main_channel_id'];
-
 const KNOWN_GUILDS = {
     'RKF RiffRaff': {
         guild_role_id: '1523580372208717964',
@@ -20,11 +18,16 @@ const ID_COLUMN = {
 };
 
 function ensureGuildSchema(h) {
-    const have = new Set(h.prepare('PRAGMA table_info(guilds)').all().map(c => c.name));
-    for (const col of GUILD_COLUMNS) {
-        if (!have.has(col)) h.exec(`ALTER TABLE guilds ADD COLUMN ${col} TEXT`);
-    }
     h.exec(`
+        CREATE TABLE IF NOT EXISTS guilds (
+            id                INTEGER PRIMARY KEY AUTOINCREMENT,
+            name              TEXT NOT NULL UNIQUE,
+            override_role_ids TEXT NOT NULL DEFAULT '[]',
+            guild_role_id     TEXT,
+            leader_role_id    TEXT,
+            category_id       TEXT,
+            main_channel_id   TEXT
+        );
         CREATE TABLE IF NOT EXISTS guild_channels (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
             guild_id   INTEGER NOT NULL REFERENCES guilds(id),

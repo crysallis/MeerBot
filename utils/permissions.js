@@ -24,12 +24,6 @@ const PERMS = {
     },
 };
 
-// Composite: scan user OR admin
-PERMS.scanOrAdmin = {
-    label: 'Scan user or Admin',
-    check: i => PERMS.scanUser.check(i) || PERMS.admin.check(i),
-};
-
 function getPerm(name) {
     return PERMS[name] ?? PERMS.everyone;
 }

@@ -29,14 +29,6 @@ function noDamageForWeek(db, weekStart) {
 	return { rows: rows.map(r => ({ ingame_name: r.ingame_name, afk: afk.has(r.id) })), lastScan };
 }
 
-function latestCrestsRow(db, memberId) {
-	return db.prepare(`
-		SELECT rank, crests FROM guild_duel_rankings
-		WHERE member_id = ? AND crests IS NOT NULL
-		ORDER BY scanned_at DESC LIMIT 1
-	`).get(memberId);
-}
-
 function upsertCrests(db, memberId, period, rank, crests, scannedAt) {
 	db.prepare(`
 		INSERT INTO guild_duel_rankings (member_id, period_start, rank, crests, scanned_at)
@@ -128,6 +120,6 @@ function damageReport(db, minRows = DAMAGE_MIN_ROWS) {
 }
 
 module.exports = {
-	missingForPeriod, noDamageForWeek, latestCrestsRow, upsertCrests, crestReport, damageReport,
+	missingForPeriod, noDamageForWeek, upsertCrests, crestReport, damageReport,
 	latestDuelWeek, weekHasDamageData, duelDamageText, duelCrestsText,
 };

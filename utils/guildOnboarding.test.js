@@ -83,11 +83,6 @@ function makeDiscord({ canManage = true, failChannelOn = 0 } = {}) {
 
 beforeEach(() => {
     h = new Database(':memory:');
-    h.exec(`CREATE TABLE guilds (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL UNIQUE,
-        override_role_ids TEXT NOT NULL DEFAULT '[]'
-    )`);
     reg.ensureGuildSchema(h);
     const rr = reg.createGuild(h, 'RKF RiffRaff');
     reg.setGuildDiscordIds(h, rr.id, { guildRoleId: 'GR1', categoryId: 'CAT1' });

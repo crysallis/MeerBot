@@ -61,7 +61,6 @@ function evaluateRecap(rows, afkIds, hitFloor = DEFAULT_HIT_FLOOR) {
         dealers: dealers.length,
         totalDamage,
         totalHits,
-        avgPerHit: meanPerHit,
         meanPerHit,
         zero: { count: zeroRows.length, hits: zeroHits, damage: zeroHits * meanPerHit },
         low: { count: lowCount, hits: lowHits, damage: lowHits * meanPerHit },
@@ -117,7 +116,7 @@ function buildRecapEmbed(result, weekStart) {
         .addFields(
             {
                 name: 'Guild total',
-                value: `**${formatDamage(result.totalDamage)}** damage over about **${hits} hits**\nAverage **${formatDamage(result.avgPerHit)} per hit**`,
+                value: `**${formatDamage(result.totalDamage)}** damage over about **${hits} hits**\nAverage **${formatDamage(result.meanPerHit)} per hit**`,
             },
             { name: 'Earned crests, never attacked', value: groupLine(result.zero) },
             { name: 'Used only a small part of their crests', value: groupLine(result.low) },

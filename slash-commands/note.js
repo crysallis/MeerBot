@@ -48,7 +48,7 @@ module.exports = {
             db.prepare(`
                 INSERT INTO member_notes (member_id, note, created_by, created_at)
                 VALUES (?, ?, ?, ?)
-            `).run(member.id, text, interaction.user.username, new Date().toISOString());
+            `).run(member.id, text, interaction.user.id, new Date().toISOString());
             return interaction.reply({ content: `📝 Note added for **${member.ingame_name}**.`, flags: MessageFlags.Ephemeral });
         }
 
@@ -68,8 +68,8 @@ module.exports = {
             }
 
             const fields = notes.map(n => ({
-                name: `#${n.id} · ${n.created_at.slice(0, 10)} · ${n.created_by}`,
-                value: n.note,
+                name: `#${n.id} · ${n.created_at.slice(0, 10)}`,
+                value: `${n.note}\n· <@${n.created_by}>`,
                 inline: false,
             }));
 

@@ -85,7 +85,6 @@ test('evaluateRecap counts the guild total, the average hit and both unspent gro
     assert.equal(r.dealers, 6);
     assert.equal(r.totalDamage, 255e9);
     assert.equal(r.totalHits, 30);
-    assert.equal(r.avgPerHit, 8.5e9);
     assert.equal(r.meanPerHit, 8.5e9);
     assert.deepEqual(r.zero, { count: 1, hits: 3, damage: 25.5e9 });
     assert.equal(r.low.count, 1);

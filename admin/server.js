@@ -829,9 +829,6 @@ app.put('/api/access/role', (req, res) => {
 
 // ────────────────────────────────────────────────────────────────────────────
 
-// Ensure dream_realm_bosses.sort_order exists (added after initial schema creation)
-try { db.exec('ALTER TABLE dream_realm_bosses ADD COLUMN sort_order INTEGER'); } catch {}
-
 app.use('/api', (req, res) => res.status(404).json({ error: `No such endpoint: ${req.method} ${req.originalUrl}` }));
 app.get('*', rateLimit({ windowMs: 60 * 1000, max: 300 }), (req, res) => res.sendFile(path.join(__dirname, 'dist', 'index.html')));
 app.use(errorHandler);

@@ -18,10 +18,6 @@ function loadCache() {
     cacheLoadedAt = Date.now();
 }
 
-function reloadCache() {
-    loadCache();
-}
-
 function isOnCooldown(userId, ruleId, cooldownSec) {
     const userMap = cooldowns.get(userId);
     if (!userMap) return false;
@@ -173,4 +169,4 @@ async function handleMessage(message, client) {
 // Load on startup
 loadCache();
 
-module.exports = { handleMessage, reloadCache, ruleApplies, anyRuleApplies, matchesReactionRule };
+module.exports = { handleMessage, ruleApplies, anyRuleApplies, matchesReactionRule };

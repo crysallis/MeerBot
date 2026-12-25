@@ -7,16 +7,11 @@ const { findMemberByName, memberNames } = require('../utils/members');
 const { respondFiltered } = require('../utils/autocomplete');
 const { buildPagedEmbeds } = require('../utils/discordText');
 
-function findMatches(today) {
-    const members = db.prepare(`
+function activeWithJoinDate() {
+    return db.prepare(`
         SELECT ingame_name, discord_id, first_seen
-        FROM members
-        WHERE active = 1 AND first_seen IS NOT NULL
+        FROM members WHERE active = 1 AND first_seen IS NOT NULL
     `).all();
-
-    return members
-        .map(m => ({ ...m, label: milestoneFor(m.first_seen, today) }))
-        .filter(m => m.label);
 }
 
 module.exports = {
@@ -74,13 +69,8 @@ module.exports = {
             const now = new Date();
             const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 
-            const members = db.prepare(`
-                SELECT ingame_name, discord_id, first_seen
-                FROM members WHERE active = 1 AND first_seen IS NOT NULL
-            `).all();
-
             const all = [];
-            for (const m of members) {
+            for (const m of activeWithJoinDate()) {
                 const next = nextAnniversary(m.first_seen, today);
                 if (next) all.push({ ...m, ...next });
             }
@@ -106,13 +96,14 @@ module.exports = {
         if (sub === 'upcoming') {
             const days = interaction.options.getInteger('days') ?? 30;
             const now = new Date();
+            const members = activeWithJoinDate();
             const found = [];
 
             for (let i = 0; i < days; i++) {
                 const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + i));
-                const matches = findMatches(d);
-                for (const m of matches) {
-                    found.push({ date: d.toISOString().slice(0, 10), ...m });
+                for (const m of members) {
+                    const label = milestoneFor(m.first_seen, d);
+                    if (label) found.push({ date: d.toISOString().slice(0, 10), ...m, label });
                 }
             }
 

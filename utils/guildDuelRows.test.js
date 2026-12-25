@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
-const { missingForPeriod, noDamageForWeek, latestCrestsRow, upsertCrests, crestReport } = require('./guildDuelRows');
+const { missingForPeriod, noDamageForWeek, upsertCrests, crestReport } = require('./guildDuelRows');
 const { loadRows } = require('./guildDuelLow');
 
 function makeDb() {
@@ -103,13 +103,6 @@ test('upsertCrests with a rank still overwrites the old rank', () => {
 	addRow(db, 1, '2026-10-19', { rank: 7, crests: 3900 });
 	upsertCrests(db, 1, '2026-10-19', 2, 4100, '2026-10-26T01:00:00Z');
 	assert.equal(db.prepare('SELECT rank FROM guild_duel_rankings WHERE member_id = 1').get().rank, 2);
-});
-
-test('latestCrestsRow returns the older crests row when a newer damage-only row exists', () => {
-	const db = makeDb();
-	addRow(db, 1, '2026-10-12', { rank: 2, crests: 4400, at: '2026-10-19T01:00:00Z' });
-	addRow(db, 1, '2026-10-19', { damage: 5e11, at: '2026-10-25T20:00:00Z' });
-	assert.deepEqual({ ...latestCrestsRow(db, 1) }, { rank: 2, crests: 4400 });
 });
 
 test('crestReport ignores a period that only has damage-only rows', () => {

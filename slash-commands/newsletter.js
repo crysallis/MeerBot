@@ -1,11 +1,11 @@
 const { SlashCommandBuilder, AttachmentBuilder, MessageFlags } = require('discord.js');
 const db = require('../utils/db');
+const botConfig = require('../utils/botConfig');
 const { enforcePermissions } = require('../utils/permissions');
 const { milestoneFor } = require('../utils/anniversaryMath');
 const { buildPagedEmbeds, ts } = require('../utils/discordText');
 const { complete, MODELS } = require('../utils/claude');
 
-const NEWSLETTER_CHANNEL_ID = process.env.NEWSLETTER_CHANNEL_ID || '1303788137876684931';
 
 
 function lastNewsletterDate() {
@@ -294,7 +294,7 @@ async function handleGenerate(interaction) {
 async function handleSeed(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-    const channel = await interaction.client.channels.fetch(NEWSLETTER_CHANNEL_ID).catch(() => null);
+    const channel = await interaction.client.channels.fetch(botConfig.get('NEWSLETTER_CHANNEL_ID')).catch(() => null);
     if (!channel?.isTextBased()) {
         return interaction.editReply({ content: '❌ Could not fetch the newsletter channel.' });
     }

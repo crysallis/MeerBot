@@ -18,6 +18,7 @@ const CONFIG_META = {
     HOMESTEAD_CHANNEL_ID:               { label: 'Homestead Channel',               description: 'Channel for /invasion alerts',                  category: 'channels',    default: '1403623893444329564' },
     CLASHFRONTS_REMINDER_CHANNEL_ID:    { label: 'Clashfronts Reminder Channel',    description: 'Channel for /clashfronts remind posts',         category: 'channels',    default: '' },
     TRANSFER_APPROVAL_CHANNEL_ID:       { label: 'Transfer Approval Channel',       description: 'Channel for /roster transfer approval requests', category: 'channels',    default: '1434387291538718760' },
+    NEWSLETTER_CHANNEL_ID:              { label: 'Newsletter Channel',              description: 'Channel /newsletter seed reads past issues from', category: 'channels',    default: '1303788137876684931' },
     ASK_REPORT_CHANNEL_ID:              { label: 'Ask MeerBot Report Channel',      description: 'Channel for member-reported DM answers (reaction on the bot\'s reply)', category: 'channels', default: '' },
     // --- Thresholds ---
     INACTIVITY_DAYS:             { label: 'Inactivity Days',           description: 'Days before flagging a member inactive',  category: 'thresholds',  default: '3' },

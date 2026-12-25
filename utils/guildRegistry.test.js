@@ -7,17 +7,12 @@ let h;
 
 beforeEach(() => {
     h = new Database(':memory:');
-    h.exec(`CREATE TABLE guilds (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL UNIQUE,
-        override_role_ids TEXT NOT NULL DEFAULT '[]'
-    )`);
     reg.ensureGuildSchema(h);
 });
 
 const colNames = () => new Set(h.prepare('PRAGMA table_info(guilds)').all().map(c => c.name));
 
-test('ensureGuildSchema adds the four columns and is idempotent', () => {
+test('ensureGuildSchema creates guilds with the four id columns and is idempotent', () => {
     for (const c of ['guild_role_id', 'leader_role_id', 'category_id', 'main_channel_id']) {
         assert.ok(colNames().has(c), c);
     }

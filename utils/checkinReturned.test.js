@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
 const db = require('./db');
 
-const OLD_TABLE = `
+const TABLES = `
   CREATE TABLE members (id INTEGER PRIMARY KEY);
   CREATE TABLE snapshots (id INTEGER PRIMARY KEY, scraped_at TEXT NOT NULL);
   CREATE TABLE member_snapshots (member_id INTEGER, snapshot_id INTEGER, last_active TEXT, last_seen_approx TEXT);
@@ -16,18 +16,19 @@ const OLD_TABLE = `
     sent_at               TEXT NOT NULL,
     days_inactive_at_send INTEGER NOT NULL,
     status                TEXT NOT NULL DEFAULT 'pending'
-        CHECK(status IN ('pending', 'responded_text', 'responded_reaction', 'dm_failed')),
+        CHECK(status IN ('pending', 'responded_text', 'responded_reaction', 'dm_failed', 'returned')),
     response_text         TEXT,
     response_emoji        TEXT,
-    responded_at          TEXT
+    responded_at          TEXT,
+    returned_at           TEXT
   );
   CREATE INDEX idx_checkin_message ON member_checkin_dms(dm_message_id);
   CREATE INDEX idx_checkin_member_status ON member_checkin_dms(member_id, status);
 `;
 
-function oldShapeDb() {
+function checkinDb() {
     const h = new Database(':memory:');
-    h.exec(OLD_TABLE);
+    h.exec(TABLES);
     return h;
 }
 
@@ -55,60 +56,8 @@ function addSnapshot(h, id, scrapedAt, activeByMember) {
     }
 }
 
-function migrated() {
-    const h = oldShapeDb();
-    db.migrateCheckinReturned(h);
-    return h;
-}
-
-test('migration rebuilds the table, keeps every row, and allows the returned status', () => {
-    const h = oldShapeDb();
-    addCheckin(h, { id: 1, memberId: 1, sentAt: '2026-10-01T10:00:00.000Z', status: 'pending' });
-    addCheckin(h, { id: 2, memberId: 2, sentAt: '2026-10-02T10:00:00.000Z', status: 'responded_text', respondedAt: '2026-10-02T11:00:00.000Z' });
-    addCheckin(h, { id: 7, memberId: 3, sentAt: '2026-10-03T10:00:00.000Z', status: 'dm_failed' });
-
-    assert.equal(db.migrateCheckinReturned(h), true);
-
-    const rows = h.prepare('SELECT id, member_id, status, responded_at FROM member_checkin_dms ORDER BY id').all();
-    assert.deepEqual(rows, [
-        { id: 1, member_id: 1, status: 'pending', responded_at: null },
-        { id: 2, member_id: 2, status: 'responded_text', responded_at: '2026-10-02T11:00:00.000Z' },
-        { id: 7, member_id: 3, status: 'dm_failed', responded_at: null },
-    ]);
-    const cols = h.prepare('PRAGMA table_info(member_checkin_dms)').all().map(c => c.name);
-    assert.ok(cols.includes('returned_at'));
-    h.prepare("UPDATE member_checkin_dms SET status = 'returned' WHERE id = 1").run();
-    assert.equal(h.prepare('SELECT status FROM member_checkin_dms WHERE id = 1').get().status, 'returned');
-    assert.throws(() => h.prepare("UPDATE member_checkin_dms SET status = 'nonsense' WHERE id = 1").run());
-});
-
-test('migration keeps the indexes and continues the id sequence', () => {
-    const h = oldShapeDb();
-    addCheckin(h, { id: 7, memberId: 1, sentAt: '2026-10-01T10:00:00.000Z' });
-    db.migrateCheckinReturned(h);
-    const indexes = h.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'member_checkin_dms'")
-        .all().map(i => i.name);
-    assert.ok(indexes.includes('idx_checkin_message'));
-    assert.ok(indexes.includes('idx_checkin_member_status'));
-    h.prepare('INSERT INTO members (id) VALUES (9)').run();
-    const next = h.prepare(`INSERT INTO member_checkin_dms (member_id, discord_id, sent_at, days_inactive_at_send)
-        VALUES (9, 'd9', '2026-10-05T10:00:00.000Z', 4)`).run();
-    assert.equal(Number(next.lastInsertRowid), 8);
-});
-
-test('migration is a no-op the second time', () => {
-    const h = oldShapeDb();
-    assert.equal(db.migrateCheckinReturned(h), true);
-    assert.equal(db.migrateCheckinReturned(h), false);
-});
-
-test('the live table already allows the returned status after startup', () => {
-    const sql = db.prepare("SELECT sql FROM sqlite_master WHERE name = 'member_checkin_dms'").get().sql;
-    assert.ok(sql.includes("'returned'"));
-});
-
 test('markReturnedCheckins tags a pending check-in once a later snapshot shows the member active', () => {
-    const h = migrated();
+    const h = checkinDb();
     addCheckin(h, { id: 1, memberId: 1, sentAt: '2026-10-20T10:00:00.000Z' });
     addSnapshot(h, 1, '2026-10-19T12:00:00.000000', { 1: '5d ago' });
     addSnapshot(h, 2, '2026-10-21T12:00:00.000000', { 1: '6d ago' });
@@ -124,7 +73,7 @@ test('markReturnedCheckins tags a pending check-in once a later snapshot shows t
 });
 
 test('markReturnedCheckins leaves everything else alone', () => {
-    const h = migrated();
+    const h = checkinDb();
     addCheckin(h, { id: 1, memberId: 1, sentAt: '2026-10-20T10:00:00.000Z' });
     addCheckin(h, { id: 2, memberId: 2, sentAt: '2026-10-20T10:00:00.000Z' });
     addCheckin(h, { id: 3, memberId: 3, sentAt: '2026-10-20T10:00:00.000Z', status: 'responded_text', respondedAt: '2026-10-20T11:00:00.000Z' });
@@ -140,7 +89,7 @@ test('markReturnedCheckins leaves everything else alone', () => {
 });
 
 test('markReturnedCheckins sees a return that the scan only shows as 1d ago', () => {
-    const h = migrated();
+    const h = checkinDb();
     addCheckin(h, { id: 1, memberId: 1, sentAt: '2026-10-20T10:00:00.000Z' });
     addSnapshot(h, 1, '2026-10-22T12:00:00.000000', { 1: '1d ago' });
 
@@ -149,7 +98,7 @@ test('markReturnedCheckins sees a return that the scan only shows as 1d ago', ()
 });
 
 test('markReturnedCheckins does not treat a growing day count as a return', () => {
-    const h = migrated();
+    const h = checkinDb();
     addCheckin(h, { id: 1, memberId: 1, sentAt: '2026-10-20T10:00:00.000Z' });
     addSnapshot(h, 1, '2026-10-21T12:00:00.000000', { 1: '5d ago' });
     addSnapshot(h, 2, '2026-10-23T12:00:00.000000', { 1: '7d ago' });
@@ -159,7 +108,7 @@ test('markReturnedCheckins does not treat a growing day count as a return', () =
 });
 
 test('markReturnedCheckins ignores a snapshot row with no readable last-seen time', () => {
-    const h = migrated();
+    const h = checkinDb();
     addCheckin(h, { id: 1, memberId: 1, sentAt: '2026-10-20T10:00:00.000Z' });
     addSnapshot(h, 1, '2026-10-22T12:00:00.000000', { 1: null });
 
@@ -167,7 +116,7 @@ test('markReturnedCheckins ignores a snapshot row with no readable last-seen tim
 });
 
 test('markReturnedCheckins is idempotent', () => {
-    const h = migrated();
+    const h = checkinDb();
     addCheckin(h, { id: 1, memberId: 1, sentAt: '2026-10-20T10:00:00.000Z' });
     addSnapshot(h, 1, '2026-10-22T12:00:00.000000', { 1: 'Online' });
     assert.equal(db.markReturnedCheckins(h), 1);
@@ -175,7 +124,7 @@ test('markReturnedCheckins is idempotent', () => {
 });
 
 test('a reaction on the check-in DM still counts after the member returned', () => {
-    const h = migrated();
+    const h = checkinDb();
     addCheckin(h, { id: 1, memberId: 1, messageId: 'dm-1', sentAt: '2026-10-20T10:00:00.000Z' });
     addCheckin(h, { id: 2, memberId: 2, messageId: 'dm-2', sentAt: '2026-10-20T10:00:00.000Z', status: 'responded_reaction', respondedAt: '2026-10-20T11:00:00.000Z' });
     h.prepare("UPDATE member_checkin_dms SET status = 'returned' WHERE id = 1").run();
@@ -185,7 +134,7 @@ test('a reaction on the check-in DM still counts after the member returned', () 
 });
 
 test('a plain DM after the member returned is not swallowed as a check-in reply', () => {
-    const h = migrated();
+    const h = checkinDb();
     addCheckin(h, { id: 1, memberId: 1, discordId: 'user-1', sentAt: '2026-10-20T10:00:00.000Z' });
     assert.equal(db.getPendingCheckinByDiscordId('user-1', h).id, 1);
     h.prepare("UPDATE member_checkin_dms SET status = 'returned' WHERE id = 1").run();

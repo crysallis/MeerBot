@@ -73,7 +73,7 @@ Channel IDs and thresholds are stored in the `bot_config` DB table and editable 
 | `ANNIVERSARY_CHANNEL_ID` | Channel for guild anniversary messages | — |
 | `INACTIVITY_ALERT_CHANNEL_ID` | Channel for post-scan inactivity alerts | — |
 | `CHECKIN_RELAY_CHANNEL_ID` | Channel for day-4 check-in DM responses (reply/reaction relayed here) | — |
-| `GENERAL_CHANNEL_ID` | Channel for scheduled auto-posts | — |
+| `GENERAL_CHANNEL_ID` | Fallback for the Translation role instructions when a member has DMs off | — |
 | `COMMAND_LOG_CHANNEL_ID` | Channel for slash command audit log | — |
 | `NEWSLETTER_CHANNEL_ID` | Channel to seed past newsletters from | `1303788137876684931` |
 

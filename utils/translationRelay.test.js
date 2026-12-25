@@ -173,16 +173,3 @@ test('deleteRelayMessagesByGroupId removes every row sharing that group id', () 
     db.deleteRelayMessagesByGroupId(groupId);
     assert.strictEqual(db.getRelayMessagesByGroupId(groupId).length, 0);
 });
-
-test('startup migration rewrites old flat-string batch_message_ids into {messageId,text} shape', () => {
-    // Simulate a pre-v3 row by inserting raw SQL bypassing insertRelayMessage's own serialization
-    const rawDb = db.__testRawDb ?? db._db;
-    rawDb.prepare('DELETE FROM translation_relay_messages WHERE message_id = ?').run('legacy-msg-1');
-    rawDb.prepare(`INSERT INTO translation_relay_messages
-        (relay_group_message_id, channel_id, message_id, author_id, author_display_name, language, text, batch_message_ids, last_line_text)
-        VALUES (999, 'chan-1', 'legacy-msg-1', 'user-1', 'Tester', 'English', 'legacy text', '["legacy-msg-1"]', 'legacy text')`).run();
-    db.__runRelayMessageMigration();
-    const row = db.getRelayMessageByMessageId('legacy-msg-1');
-    assert.deepStrictEqual(JSON.parse(row.batch_message_ids), [{ messageId: 'legacy-msg-1', text: 'legacy text' }]);
-    rawDb.prepare('DELETE FROM translation_relay_messages WHERE message_id = ?').run('legacy-msg-1');
-});

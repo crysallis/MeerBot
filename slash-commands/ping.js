@@ -57,20 +57,9 @@ module.exports = {
     .setDescription('Replies with Pong and shows latency'),
   async execute(interaction) {
     if (!(await enforcePermissions(interaction, 'ping', null))) return;
-    try {
-      const before = Date.now();
-      await interaction.reply({ content: 'Pinging...' });
-      const after = Date.now();
-      const msgLatency = after - before;
-      await interaction.editReply(`Pong! 🏓\nMessage latency: ${msgLatency}ms\n*${quip(msgLatency)}*`);
-    } catch (err) {
-      console.error('Slash ping failed:', err);
-      try {
-        if (!interaction.replied) await interaction.reply('Pong! (unable to measure latency)');
-        else await interaction.editReply('Pong! (unable to measure latency)');
-      } catch (e) {
-        // ignore secondary failures
-      }
-    }
+    const before = Date.now();
+    await interaction.reply({ content: 'Pinging...' });
+    const msgLatency = Date.now() - before;
+    await interaction.editReply(`Pong! 🏓\nMessage latency: ${msgLatency}ms\n*${quip(msgLatency)}*`);
   }
 };

@@ -28,17 +28,9 @@ if (!sharedReady) {
     console.warn('[DB] Shared schema missing (members/snapshots) · it is owned by the AFKDataMining scraper · run a scan (or db.py init_db) to create it.');
 }
 
-db.exec(`
-  CREATE TABLE IF NOT EXISTS guilds (
-    id                INTEGER PRIMARY KEY AUTOINCREMENT,
-    name              TEXT NOT NULL UNIQUE,
-    override_role_ids TEXT NOT NULL DEFAULT '[]',
-    guild_role_id     TEXT,
-    leader_role_id    TEXT,
-    category_id       TEXT,
-    main_channel_id   TEXT
-  );
+ensureGuildSchema(db);
 
+db.exec(`
   CREATE TABLE IF NOT EXISTS warbands (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
     name           TEXT NOT NULL UNIQUE,
@@ -49,20 +41,6 @@ db.exec(`
     member_role_id TEXT
   );
 `);
-
-ensureGuildSchema(db);
-
-// warbands may already exist (created by the miner pre-migration) without the
-// guild_id/leader_role_id/member_role_id columns · SQLite has no ADD COLUMN IF
-// NOT EXISTS, so check first. Safe to run every startup.
-const warbandCols = new Set(db.prepare("PRAGMA table_info(warbands)").all().map(c => c.name));
-for (const [col, ddl] of [
-    ['guild_id', 'ALTER TABLE warbands ADD COLUMN guild_id INTEGER REFERENCES guilds(id)'],
-    ['leader_role_id', 'ALTER TABLE warbands ADD COLUMN leader_role_id TEXT'],
-    ['member_role_id', 'ALTER TABLE warbands ADD COLUMN member_role_id TEXT'],
-]) {
-    if (!warbandCols.has(col)) db.exec(ddl);
-}
 
 // Warbands are not seeded: they come from scans and the admin panel, and seeding by name would bring a
 // renamed one back on restart.
@@ -491,156 +469,6 @@ db.exec(`
 ensureAfkStageSchema(db);
 ensureTitlePostSchema(db);
 
-// translation_relay_messages may already exist (shipped pre-batching) without the
-// batch_message_ids/last_line_text columns · SQLite has no ADD COLUMN IF NOT
-// EXISTS, so check first. Safe to run every startup.
-const relayMessageCols = new Set(db.prepare("PRAGMA table_info(translation_relay_messages)").all().map(c => c.name));
-for (const [col, ddl] of [
-    ['batch_message_ids', "ALTER TABLE translation_relay_messages ADD COLUMN batch_message_ids TEXT NOT NULL DEFAULT '[]'"],
-    ['last_line_text', "ALTER TABLE translation_relay_messages ADD COLUMN last_line_text TEXT NOT NULL DEFAULT ''"],
-    ['extra_message_ids', "ALTER TABLE translation_relay_messages ADD COLUMN extra_message_ids TEXT NOT NULL DEFAULT '[]'"],
-]) {
-    if (!relayMessageCols.has(col)) db.exec(ddl);
-}
-
-// scheduled_jobs may already exist (shipped pre-offset-qualifier) without the
-// last_day_offset column · SQLite has no ADD COLUMN IF NOT EXISTS, so check
-// first. Safe to run every startup.
-const scheduledJobCols = new Set(db.prepare("PRAGMA table_info(scheduled_jobs)").all().map(c => c.name));
-for (const [col, ddl] of [
-    ['last_day_offset', 'ALTER TABLE scheduled_jobs ADD COLUMN last_day_offset INTEGER'],
-]) {
-    if (!scheduledJobCols.has(col)) db.exec(ddl);
-}
-
-// glorycta_polls originally had job_id NOT NULL and no kind/emoji_c/label_c
-// columns (cta-only shape). /glory confirm needs job_id nullable (no timer/tally
-// job) plus the extra columns for its third yes/no/maybe option -- SQLite's
-// ADD COLUMN can't relax an existing NOT NULL, so this rebuilds the table via the
-// standard SQLite recipe (new table, copy, drop, rename) rather than ALTERing in
-// place. Guarded on the OLD shape specifically (job_id still NOT NULL) so it only
-// ever runs once, is a no-op after that, and never touches a fresh install (which
-// gets the new shape directly from the CREATE TABLE above).
-const gloryctaPollsInfo = db.prepare("PRAGMA table_info(glorycta_polls)").all();
-const jobIdCol = gloryctaPollsInfo.find(c => c.name === 'job_id');
-if (jobIdCol && jobIdCol.notnull === 1) {
-    db.exec(`
-        ALTER TABLE glorycta_polls RENAME TO glorycta_polls_old;
-        CREATE TABLE glorycta_polls (
-            id         INTEGER PRIMARY KEY AUTOINCREMENT,
-            kind       TEXT NOT NULL DEFAULT 'cta' CHECK(kind IN ('cta', 'confirm')),
-            job_id     INTEGER REFERENCES scheduled_jobs(id) ON DELETE CASCADE,
-            message_id TEXT NOT NULL UNIQUE,
-            channel_id TEXT NOT NULL,
-            emoji_a    TEXT NOT NULL,
-            emoji_b    TEXT NOT NULL,
-            emoji_c    TEXT,
-            label_a    TEXT NOT NULL,
-            label_b    TEXT NOT NULL,
-            label_c    TEXT,
-            fire_at_a  TEXT,
-            fire_at_b  TEXT,
-            created_at TEXT NOT NULL DEFAULT (datetime('now'))
-        );
-        INSERT INTO glorycta_polls (id, kind, job_id, message_id, channel_id, emoji_a, emoji_b, label_a, label_b, fire_at_a, fire_at_b, created_at)
-            SELECT id, 'cta', job_id, message_id, channel_id, emoji_a, emoji_b, label_a, label_b, fire_at_a, fire_at_b, created_at FROM glorycta_polls_old;
-        DROP TABLE glorycta_polls_old;
-    `);
-    console.log('[DB] Migrated glorycta_polls to nullable job_id + kind/emoji_c/label_c columns.');
-}
-
-// v3: batch_message_ids shape changed from string[] (message IDs only) to
-// {messageId, text}[] (ID + that line's own source text), needed for precise
-// edit/delete sync on one line of a multi-message batch. Rewrite any row still
-// in the old flat-string shape. Safe to run every startup -- a no-op once migrated.
-function runRelayMessageMigration() {
-    const rows = db.prepare('SELECT id, message_id, text, batch_message_ids FROM translation_relay_messages').all();
-    const update = db.prepare('UPDATE translation_relay_messages SET batch_message_ids = ? WHERE id = ?');
-    for (const row of rows) {
-        let parsed;
-        try {
-            parsed = JSON.parse(row.batch_message_ids);
-        } catch {
-            continue; // corrupt/unreadable, leave as-is rather than guess
-        }
-        if (!Array.isArray(parsed) || parsed.length === 0) continue;
-        if (typeof parsed[0] === 'object' && parsed[0] !== null && 'messageId' in parsed[0]) continue; // already migrated
-        const lines = row.text.split('\n');
-        const rebuilt = parsed.length === lines.length
-            ? parsed.map((messageId, i) => ({ messageId, text: lines[i] }))
-            : parsed.map(messageId => ({ messageId, text: row.text })); // count mismatch: fall back to whole text per id, best effort
-        update.run(JSON.stringify(rebuilt), row.id);
-    }
-}
-runRelayMessageMigration();
-
-// member_checkin_dms gained a 'returned' status (the member was seen active
-// again after the DM went out, so the check-in no longer needs an answer) and a
-// returned_at column. SQLite cannot change a CHECK constraint in place, so the
-// table is rebuilt once; a no-op on every later startup.
-function migrateCheckinReturned(handle = db) {
-    const row = handle.prepare(
-        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'member_checkin_dms'").get();
-    if (!row || row.sql.includes("'returned'")) return false;
-    handle.transaction(() => {
-        handle.exec(`
-          CREATE TABLE member_checkin_dms_new (
-            id                    INTEGER PRIMARY KEY AUTOINCREMENT,
-            member_id             INTEGER NOT NULL REFERENCES members(id),
-            discord_id            TEXT NOT NULL,
-            dm_message_id         TEXT,
-            sent_at               TEXT NOT NULL,
-            days_inactive_at_send INTEGER NOT NULL,
-            status                TEXT NOT NULL DEFAULT 'pending'
-                CHECK(status IN ('pending', 'responded_text', 'responded_reaction', 'dm_failed', 'returned')),
-            response_text         TEXT,
-            response_emoji        TEXT,
-            responded_at          TEXT,
-            returned_at           TEXT
-          );
-          INSERT INTO member_checkin_dms_new
-            (id, member_id, discord_id, dm_message_id, sent_at, days_inactive_at_send,
-             status, response_text, response_emoji, responded_at)
-            SELECT id, member_id, discord_id, dm_message_id, sent_at, days_inactive_at_send,
-                   status, response_text, response_emoji, responded_at
-            FROM member_checkin_dms;
-          DROP TABLE member_checkin_dms;
-          ALTER TABLE member_checkin_dms_new RENAME TO member_checkin_dms;
-          CREATE INDEX IF NOT EXISTS idx_checkin_message ON member_checkin_dms(dm_message_id);
-          CREATE INDEX IF NOT EXISTS idx_checkin_member_status ON member_checkin_dms(member_id, status);
-        `);
-    })();
-    console.log('[DB] Rebuilt member_checkin_dms with the returned status.');
-    return true;
-}
-migrateCheckinReturned();
-
-// One-time consolidation: translation_usage (and the short-lived ask_usage,
-// added and dropped in the same feature wave) merge into claude_usage so
-// cost across every Claude-calling feature is one table, one query, instead
-// of unioning per-feature usage tables by hand. Guarded on translation_usage
-// still existing -- a no-op after the first run, never touches a fresh
-// install (which never creates translation_usage at all).
-const usageTables = db.prepare(
-    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('translation_usage', 'ask_usage')"
-).all().map(r => r.name);
-if (usageTables.includes('translation_usage')) {
-    db.exec(`
-        INSERT INTO claude_usage (feature, ref_id, input_tokens, output_tokens, target_count, created_at)
-            SELECT 'translation', message_id, input_tokens, output_tokens, target_count, created_at FROM translation_usage;
-        DROP TABLE translation_usage;
-    `);
-    console.log('[DB] Migrated translation_usage rows into claude_usage.');
-}
-if (usageTables.includes('ask_usage')) {
-    db.exec(`
-        INSERT INTO claude_usage (feature, ref_id, input_tokens, output_tokens, created_at)
-            SELECT 'ask', user_id, input_tokens, output_tokens, created_at FROM ask_usage;
-        DROP TABLE ask_usage;
-    `);
-    console.log('[DB] Migrated ask_usage rows into claude_usage.');
-}
-
 /**
  * Merge duplicate members: repoint all of dropId's data onto keepId, alias the
  * dropped name, and delete the dropped row. Used to collapse OCR phantom dupes
@@ -850,17 +678,12 @@ function insertRelayMessage({ relayGroupMessageId, channelId, messageId, authorI
 }
 
 function getRelayMessageByMessageId(messageId) {
-    // The `value LIKE '{%'` guard skips any still-legacy-shaped entry (a flat string like
-    // "id1", which never starts with "{") before json_extract runs on it -- json_extract
-    // throws SQLITE_ERROR: malformed JSON on a bare string, and since this EXISTS subquery
-    // scans every row's batch_message_ids array, one still-poisoned row anywhere in the
-    // table would otherwise break lookups for every OTHER, correctly-shaped row too.
     return db.prepare(`
         SELECT * FROM translation_relay_messages
         WHERE message_id = ?
            OR EXISTS (
                SELECT 1 FROM json_each(batch_message_ids)
-               WHERE value LIKE '{%' AND json_extract(value, '$.messageId') = ?
+               WHERE json_extract(value, '$.messageId') = ?
            )
            OR EXISTS (
                SELECT 1 FROM json_each(extra_message_ids) WHERE value = ?
@@ -1066,10 +889,7 @@ module.exports.createCheckinDm = createCheckinDm;
 module.exports.getOpenCheckinByMessageId = getOpenCheckinByMessageId;
 module.exports.getPendingCheckinByDiscordId = getPendingCheckinByDiscordId;
 module.exports.markReturnedCheckins = markReturnedCheckins;
-module.exports.migrateCheckinReturned = migrateCheckinReturned;
 module.exports.resolveCheckinResponse = resolveCheckinResponse;
 module.exports.getMembersEligibleForCheckin = getMembersEligibleForCheckin;
 module.exports.getRecentlyResolvedCheckin = getRecentlyResolvedCheckin;
 module.exports.getMemberIngameName = getMemberIngameName;
-module.exports.__runRelayMessageMigration = runRelayMessageMigration;
-module.exports.__testRawDb = db;
