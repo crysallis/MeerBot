@@ -6,7 +6,7 @@ const { enforce, enforcePermissions } = require("../utils/permissions");
 const botConfig = require("../utils/botConfig");
 const { CHECKIN_MESSAGE, CHECKIN_REACTIONS } = require("../utils/checkinContent");
 const warnings = require("../utils/warnings");
-const { buildPagedEmbeds, plural } = require("../utils/discordText");
+const { buildPagedEmbeds, plural, chunkLines } = require("../utils/discordText");
 const { inactivityDays, loadInactiveRows } = require("../utils/inactivity");
 
 const PYTHON = process.env.SCRAPER_PYTHON || "python";
@@ -24,6 +24,8 @@ const MODE_FLAGS = {
 	SCAN_GUILD_DUEL_DAMAGE: "--guild-duel-damage",
 	SCAN_HORN_RALLY: "--horn-rally",
 };
+
+const MESSAGE_MAX = 2000;
 
 const MODE_OUTPUT_RE = /^(DREAM_REALM|AFK_STAGES|ARENA|SUPREME_ARENA|HONOR_DUEL|ARCANE_LAB|CLASHFRONTS|GUILD_DUEL|GUILD_DUEL_DAMAGE|HORN_RALLY|MODE_FAILED):/;
 
@@ -179,16 +181,29 @@ function scanOutcome(out, error) {
 }
 
 function scanReport(out, failed) {
-	const logNote = out.logFile ? `\nLog: \`logs/${out.logFile}\`` : "";
-	if (!failed) {
-		let reply = `✅ Scan complete!\n${out.done || "Snapshot saved."}`;
-		if (out.modeResults.length) reply += `\n${out.modeResults.map((l) => `· ${l}`).join("\n")}`;
-		return reply;
+	const lines = failed
+		? [out.aborted.length
+			? "⚠️ Scan partly done · the member snapshot saved, then a mode got stuck."
+			: "⚠️ Scan partly done · the member snapshot saved, then the scan stopped early."]
+		: ["✅ Scan complete!", out.done || "Snapshot saved."];
+	if (failed && out.done) lines.push(out.done);
+	lines.push(...out.modeResults.map((l) => `· ${l}`));
+	if (failed && out.aborted.length) lines.push(`· Stopped: ${out.aborted.join("; ")} · the modes after it did not run.`);
+	if (out.reviewNames.length) {
+		lines.push("", "⚠️ **Name review needed** · these were saved as-is (ambiguous OCR characters, no history match):",
+			`\`${out.reviewNames.join(", ")}\``, "Use `/rename` to correct if any look wrong.");
 	}
-	let reply = `⚠️ Scan partly done · the member snapshot saved, then a mode got stuck.\n${out.done || ""}`;
-	if (out.modeResults.length) reply += `\n${out.modeResults.map((l) => `· ${l}`).join("\n")}`;
-	if (out.aborted.length) reply += `\n· Stopped: ${out.aborted.join("; ")} · the modes after it did not run.`;
-	return reply + logNote;
+	if (failed && out.logFile) lines.push(`Log: \`logs/${out.logFile}\``);
+	return chunkLines(lines, MESSAGE_MAX);
+}
+
+function failureReport(out, error) {
+	const head = `❌ Scan failed:\n\`\`\`${String(error?.message ?? "no snapshot saved").slice(0, 500)}\`\`\``;
+	const logNote = out.logFile ? `\nLog: \`logs/${out.logFile}\`` : "";
+	const room = MESSAGE_MAX - head.length - logNote.length - "\n\nLast output before failure:\n``````".length;
+	const tail = out.lines.filter(Boolean).slice(-15).join("\n").slice(-Math.max(0, room));
+	const tailBlock = tail ? `\n\nLast output before failure:\n\`\`\`${tail}\`\`\`` : "";
+	return head + tailBlock + logNote;
 }
 
 module.exports = {
@@ -233,26 +248,21 @@ module.exports = {
 
 		const channel = interaction.channel;
 		execFile(PYTHON, [SCAN_SCRIPT(), "--guild", ...modeFlags], { cwd: require("path").dirname(SCAN_SCRIPT()) }, async (error, stdout) => {
+			let out;
+			let outcome;
 			try {
-				const out = readScanOutput(stdout);
-				const outcome = scanOutcome(out, error);
+				out = readScanOutput(stdout);
+				outcome = scanOutcome(out, error);
 				if (outcome === "busy") {
 					return await channel.send(`⏳ A scan is already running (${out.busy}) · this one did not start.`);
 				}
 				if (outcome === "failed") {
 					console.error("Scan error:", error);
-					const tail = out.lines.filter(Boolean).slice(-15).join("\n");
-					const tailBlock = tail ? `\n\nLast output before failure:\n\`\`\`${tail.slice(-1500)}\`\`\`` : "";
-					const logNote = out.logFile ? `\nLog: \`logs/${out.logFile}\`` : "";
-					return await channel.send(`❌ Scan failed:\n\`\`\`${String(error?.message ?? "no snapshot saved").slice(0, 500)}\`\`\`${tailBlock}${logNote}`);
+					return await channel.send(failureReport(out, error));
 				}
 				if (outcome === "partial") console.error("Scan ended early after saving the snapshot:", error.message);
 
-				let reply = scanReport(out, outcome === "partial");
-				if (out.reviewNames.length) {
-					reply += `\n\n⚠️ **Name review needed** · these were saved as-is (ambiguous OCR characters, no history match):\n\`${out.reviewNames.join(", ")}\`\nUse \`/rename\` to correct if any look wrong.`;
-				}
-				await channel.send(reply);
+				for (const part of scanReport(out, outcome === "partial")) await channel.send(part);
 
 				// Clashfronts unresolved names are higher-stakes than other modes: a
 				// dropped/unmatched signup means /clashfronts remind could publicly
@@ -266,11 +276,10 @@ module.exports = {
 						);
 					}
 				}
-
-				await runPostScanSteps(interaction.client, channel);
 			} catch (err) {
 				console.error("[Scan] Reporting the scan failed:", err);
 			}
+			if (outcome === "partial" || outcome === "complete") await runPostScanSteps(interaction.client, channel);
 		});
 	},
 };
@@ -281,4 +290,5 @@ module.exports.resolveModeFlags = resolveModeFlags;
 module.exports.readScanOutput = readScanOutput;
 module.exports.scanReport = scanReport;
 module.exports.scanOutcome = scanOutcome;
+module.exports.failureReport = failureReport;
 module.exports.modeOptionName = modeOptionName;

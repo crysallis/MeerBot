@@ -104,7 +104,7 @@ const COMMANDS = {
         description: 'Trigger a live guild member scan. Requires BlueStacks and the game to be open.',
         perm: 'scanUser',
         subcommands: [
-            { name: '/scan horn_rally: arena: ...', desc: 'Navigates to the guild member list, scrapes all data, and saves a snapshot, then runs the extra modes switched on in the admin Scan Modes tab. Each mode is also an option: true adds it to this run, false skips it, leaving it out keeps the admin setting. If a mode gets stuck after the snapshot saved, the report says which one stopped and the follow-ups still run. Afterwards posts an inactivity alert for active members who have been offline too long (AFK-exempt members excluded, departed members excluded). The reply is public.' },
+            { name: '/scan horn_rally: arena: ...', desc: 'Navigates to the guild member list, scrapes all data, and saves a snapshot, then runs the extra modes switched on in the admin Scan Modes tab. Each mode is also an option: true adds it to this run, false skips it, leaving it out keeps the admin setting. Guild Duel Damage only runs Saturday and Sunday UTC, even when switched on. If a mode gets stuck after the snapshot saved, the report says which one stopped and the follow-ups still run. Afterwards posts an inactivity alert for active members who have been offline too long (AFK-exempt members excluded, departed members excluded). The reply is public.' },
         ],
     },
     anniversary: {

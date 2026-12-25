@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const botConfig = require('../utils/botConfig');
 const Database = require('better-sqlite3');
-const { MODE_OUTPUT_RE, MODE_FLAGS, resolveModeFlags, readScanOutput, scanReport, scanOutcome, modeOptionName } = require('./scan');
+const { MODE_OUTPUT_RE, MODE_FLAGS, resolveModeFlags, readScanOutput, scanReport, scanOutcome, failureReport, modeOptionName } = require('./scan');
 const { loadInactiveRows } = require('../utils/inactivity');
 
 test('MODE_OUTPUT_RE matches every mode result line, including the damage scan', () => {
@@ -122,7 +122,7 @@ test('a mode stuck after the snapshot saved is a partial success, so the follow-
 	assert.equal(out.snapshotSaved, true);
 	assert.deepEqual(out.aborted, ['horn_rally (stuck on the same screen)']);
 	assert.equal(scanOutcome(out, new Error('exit 3')), 'partial');
-	const reply = scanReport(out, true);
+	const reply = scanReport(out, true).join('\n');
 	assert.match(reply, /partly done/);
 	assert.match(reply, /Stopped: horn_rally \(stuck on the same screen\)/);
 	assert.match(reply, /ARENA: saved 30 entries/);
@@ -139,7 +139,7 @@ test('a stop before the snapshot saved is a failure and skips the follow-ups', (
 test('MODE_FAILED lines show in the report and a run without a log line still reports', () => {
 	const out = readScanOutput('Saved to DB as snapshot #1\nMODE_FAILED: arena - boom\nDone.');
 	assert.equal(out.logFile, null);
-	const reply = scanReport(out, false);
+	const reply = scanReport(out, false).join('\n');
 	assert.match(reply, /Scan complete/);
 	assert.match(reply, /MODE_FAILED: arena - boom/);
 	assert.doesNotMatch(reply, /Log:/);
@@ -155,4 +155,28 @@ test('resolveModeFlags: unset uses the admin default, true adds a mode, false sk
 test('every mode flag maps to a valid slash option name', () => {
 	for (const flag of Object.values(MODE_FLAGS)) assert.match(modeOptionName(flag), /^[a-z_]{1,32}$/);
 	assert.equal(modeOptionName('--guild-duel-damage'), 'guild_duel_damage');
+});
+
+test('a stop without a watchdog line says the scan stopped early, not that a mode got stuck', () => {
+	const reply = scanReport(readScanOutput('Saved to DB as snapshot #1\n'), true).join('\n');
+	assert.match(reply, /stopped early/);
+	assert.doesNotMatch(reply, /got stuck/);
+});
+
+test('the failure message stays under Discord\'s 2000 characters with a long error and output', () => {
+	const out = readScanOutput(['LOG_FILE: scan-20261225-070000.log', ...Array.from({ length: 40 }, (_, i) => `line ${i} ${'x'.repeat(300)}`)].join('\n'));
+	const msg = failureReport(out, new Error('E'.repeat(5000)));
+	assert.ok(msg.length <= 2000, `length ${msg.length}`);
+	assert.match(msg, /logs\/scan-20261225-070000\.log/);
+	assert.match(msg, /Last output before failure/);
+});
+
+test('a long scan report splits into messages under 2000 characters each', () => {
+	const names = Array.from({ length: 300 }, (_, i) => `Name${i}`).join(', ');
+	const modes = Array.from({ length: 10 }, (_, i) => `ARENA: saved ${i} ${'y'.repeat(250)}`);
+	const out = readScanOutput(['Saved to DB as snapshot #1', ...modes, `REVIEW_NAMES: ${names}`, 'Done.'].join('\n'));
+	const parts = scanReport(out, false);
+	assert.ok(parts.length > 1);
+	for (const p of parts) assert.ok(p.length <= 2000, `length ${p.length}`);
+	assert.match(parts[0], /Scan complete/);
 });
