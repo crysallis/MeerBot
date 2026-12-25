@@ -7,10 +7,10 @@
     "preview": "vite preview --port 4173"
   },
   "dependencies": {
-    "@tailwindcss/vite": "^4.3.1",
-    "chart.js": "^4.4.9",
-    "daisyui": "^5.5.23",
-    "tailwindcss": "^4.3.1"
+    "@tailwindcss/vite": "^4.3.5",
+    "chart.js": "^4.6.4",
+    "daisyui": "^5.8.3",
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
     "vite": "^6.3.0"
