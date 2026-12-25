@@ -10,7 +10,7 @@ const { buildPagedEmbeds, plural } = require("../utils/discordText");
 const { inactivityDays, loadInactiveRows } = require("../utils/inactivity");
 
 const PYTHON = process.env.SCRAPER_PYTHON || "python";
-const SCRAPER = process.env.SCRAPER_SCRIPT;
+const SCAN_SCRIPT = () => process.env.SCRAPER_SCRIPT;
 
 const MODE_FLAGS = {
 	SCAN_DREAM_REALM: "--dream-realm",
@@ -27,10 +27,27 @@ const MODE_FLAGS = {
 
 const MODE_OUTPUT_RE = /^(DREAM_REALM|AFK_STAGES|ARENA|SUPREME_ARENA|HONOR_DUEL|ARCANE_LAB|CLASHFRONTS|GUILD_DUEL|GUILD_DUEL_DAMAGE|HORN_RALLY|MODE_FAILED):/;
 
-function enabledModeFlags() {
+const modeOptionName = (flag) => flag.slice(2).replace(/-/g, "_");
+
+function resolveModeFlags(getConfig, picks = {}) {
 	return Object.entries(MODE_FLAGS)
-		.filter(([key]) => botConfig.get(key) === "true")
+		.filter(([key, flag]) => picks[modeOptionName(flag)] ?? getConfig(key) === "true")
 		.map(([, flag]) => flag);
+}
+
+function readScanOutput(stdout) {
+	const lines = String(stdout ?? "").split("\n").map((l) => l.replace(/\r$/, ""));
+	const after = (prefix) => lines.filter((l) => l.startsWith(prefix)).map((l) => l.slice(prefix.length).trim());
+	return {
+		lines,
+		busy: after("SCAN_BUSY:")[0] ?? null,
+		snapshotSaved: lines.some((l) => l.includes("Saved to DB as snapshot")),
+		done: lines.find((l) => l.includes("Done.")) ?? lines.find((l) => l.includes("Saved to DB as snapshot")) ?? null,
+		aborted: after("MODE_ABORTED:"),
+		logFile: after("LOG_FILE:")[0] ?? null,
+		reviewNames: [...new Set(after("REVIEW_NAMES:").flatMap((l) => l.split(",")).map((n) => n.trim()).filter(Boolean))],
+		modeResults: lines.filter((l) => MODE_OUTPUT_RE.test(l)).map((l) => l.trim()),
+	};
 }
 
 function getReviewerDiscordId() {
@@ -137,20 +154,75 @@ async function sendInactivityCheckins(client, days) {
 	}
 }
 
+async function runPostScanSteps(client, channel) {
+	try {
+		const days = inactivityDays(botConfig.get);
+		recordOfflineWarnings(days);
+		await postInactivityAlert(client, days);
+		try {
+			const returned = db.markReturnedCheckins();
+			if (returned) console.log(`[Checkin] Marked ${returned} pending check-in(s) as returned (member seen active again).`);
+		} catch (err) {
+			console.error('[Checkin] markReturnedCheckins failed:', err.message);
+		}
+		await sendInactivityCheckins(client, days);
+	} catch (err) {
+		console.error('[Scan] Post-scan steps failed:', err);
+		await channel?.send(`⚠️ The scan saved, but the follow-ups (warnings, inactivity alert, check-ins) hit an error: ${String(err.message).slice(0, 300)}`).catch(() => {});
+	}
+}
+
+function scanOutcome(out, error) {
+	if (out.busy) return "busy";
+	if (!out.snapshotSaved) return "failed";
+	return error ? "partial" : "complete";
+}
+
+function scanReport(out, failed) {
+	const logNote = out.logFile ? `\nLog: \`logs/${out.logFile}\`` : "";
+	if (!failed) {
+		let reply = `✅ Scan complete!\n${out.done || "Snapshot saved."}`;
+		if (out.modeResults.length) reply += `\n${out.modeResults.map((l) => `· ${l}`).join("\n")}`;
+		return reply;
+	}
+	let reply = `⚠️ Scan partly done · the member snapshot saved, then a mode got stuck.\n${out.done || ""}`;
+	if (out.modeResults.length) reply += `\n${out.modeResults.map((l) => `· ${l}`).join("\n")}`;
+	if (out.aborted.length) reply += `\n· Stopped: ${out.aborted.join("; ")} · the modes after it did not run.`;
+	return reply + logNote;
+}
+
 module.exports = {
-	data: new SlashCommandBuilder()
-		.setName("scan")
-		.setDescription("Trigger a guild member scan (requires game open on BlueStacks)"),
+	data: (() => {
+		const cmd = new SlashCommandBuilder()
+			.setName("scan")
+			.setDescription("Trigger a guild member scan (requires game open on BlueStacks)");
+		for (const [key, flag] of Object.entries(MODE_FLAGS)) {
+			const label = (botConfig.CONFIG_META[key]?.label ?? key).replace(/\s+Scan$/i, "");
+			cmd.addBooleanOption((o) => o
+				.setName(modeOptionName(flag))
+				.setDescription(`${label}: true to include, false to skip this run (default: admin Scan Modes)`.slice(0, 100))
+				.setRequired(false));
+		}
+		return cmd;
+	})(),
 
 	async execute(interaction) {
 		if (!(await enforcePermissions(interaction, 'scan', null))) return;
 		if (!(await enforce(interaction, "scanUser"))) return;
-		if (!SCRAPER) {
+		if (!SCAN_SCRIPT()) {
 			return interaction.reply({
 				content: "❌ `SCRAPER_SCRIPT` not set in `.env`.",
 				flags: MessageFlags.Ephemeral,
 			});
 		}
+
+		const picks = Object.fromEntries(Object.values(MODE_FLAGS).map((flag) => {
+			const name = modeOptionName(flag);
+			return [name, interaction.options.getBoolean(name)];
+		}));
+		const modeFlags = resolveModeFlags(botConfig.get, picks);
+		const modeList = modeFlags.length ? ` + ${modeFlags.map((f) => f.slice(2)).join(", ")}` : "";
+		await interaction.reply(`⏳ Scan started (guild${modeList}) · results will be posted here when done.`);
 
 		await new Promise((resolve) => {
 			exec("adb devices", (_err, stdout) => {
@@ -159,66 +231,54 @@ module.exports = {
 			});
 		});
 
-		const modeFlags = enabledModeFlags();
-		const modeList = modeFlags.length ? ` + ${modeFlags.length} mode scan(s)` : "";
-		await interaction.reply(`⏳ Scan started (guild${modeList}) · results will be posted here when done.`);
-
-		execFile(PYTHON, [SCRAPER, "--guild", ...modeFlags], { cwd: require("path").dirname(SCRAPER) }, async (error, stdout) => {
-			if (error) {
-				console.error("Scan error:", error);
-				const lines = stdout ? stdout.split("\n").filter(Boolean) : [];
-				const tail = lines.slice(-15).join("\n");
-				const tailBlock = tail ? `\n\nLast output before failure:\n\`\`\`${tail.slice(-1500)}\`\`\`` : "";
-				return interaction.channel.send(`❌ Scan failed:\n\`\`\`${error.message.slice(0, 500)}\`\`\`${tailBlock}`);
-			}
-
-			const lines = stdout.split("\n");
-			const done = lines.find((l) => l.includes("Done."));
-			const saved = lines.find((l) => l.includes("Saved to DB as snapshot"));
-			const reviewNames = [...new Set(
-				lines.filter((l) => l.startsWith("REVIEW_NAMES:"))
-					.flatMap((l) => l.replace("REVIEW_NAMES:", "").split(","))
-					.map((n) => n.trim())
-					.filter(Boolean),
-			)].join(", ");
-			const modeResults = lines.filter((l) =>
-				MODE_OUTPUT_RE.test(l));
-
-			let reply = `✅ Scan complete!\n${done || saved || "Snapshot saved."}`;
-			if (modeResults.length) {
-				reply += `\n${modeResults.map((l) => `· ${l.trim()}`).join("\n")}`;
-			}
-			if (reviewNames) {
-				reply += `\n\n⚠️ **Name review needed** · these were saved as-is (ambiguous OCR characters, no history match):\n\`${reviewNames}\`\nUse \`/rename\` to correct if any look wrong.`;
-			}
-			await interaction.channel.send(reply);
-
-			// Clashfronts unresolved names are higher-stakes than other modes: a
-			// dropped/unmatched signup means /clashfronts remind could publicly
-			// ping someone who already signed up. Ping crysallis directly rather
-			// than relying on the general reviewNames note above.
-			if (reviewNames && modeFlags.includes("--clashfronts")) {
-				const reviewerId = getReviewerDiscordId();
-				if (reviewerId) {
-					await interaction.channel.send(
-						`<@${reviewerId}> ⚠️ Clashfronts scan had unresolved names (see above) · review before running \`/clashfronts remind\` to avoid pinging someone who already signed up.`
-					);
-				}
-			}
-
-			const days = inactivityDays(botConfig.get);
-			recordOfflineWarnings(days);
-			await postInactivityAlert(interaction.client, days);
+		const channel = interaction.channel;
+		execFile(PYTHON, [SCAN_SCRIPT(), "--guild", ...modeFlags], { cwd: require("path").dirname(SCAN_SCRIPT()) }, async (error, stdout) => {
 			try {
-				const returned = db.markReturnedCheckins();
-				if (returned) console.log(`[Checkin] Marked ${returned} pending check-in(s) as returned (member seen active again).`);
+				const out = readScanOutput(stdout);
+				const outcome = scanOutcome(out, error);
+				if (outcome === "busy") {
+					return await channel.send(`⏳ A scan is already running (${out.busy}) · this one did not start.`);
+				}
+				if (outcome === "failed") {
+					console.error("Scan error:", error);
+					const tail = out.lines.filter(Boolean).slice(-15).join("\n");
+					const tailBlock = tail ? `\n\nLast output before failure:\n\`\`\`${tail.slice(-1500)}\`\`\`` : "";
+					const logNote = out.logFile ? `\nLog: \`logs/${out.logFile}\`` : "";
+					return await channel.send(`❌ Scan failed:\n\`\`\`${String(error?.message ?? "no snapshot saved").slice(0, 500)}\`\`\`${tailBlock}${logNote}`);
+				}
+				if (outcome === "partial") console.error("Scan ended early after saving the snapshot:", error.message);
+
+				let reply = scanReport(out, outcome === "partial");
+				if (out.reviewNames.length) {
+					reply += `\n\n⚠️ **Name review needed** · these were saved as-is (ambiguous OCR characters, no history match):\n\`${out.reviewNames.join(", ")}\`\nUse \`/rename\` to correct if any look wrong.`;
+				}
+				await channel.send(reply);
+
+				// Clashfronts unresolved names are higher-stakes than other modes: a
+				// dropped/unmatched signup means /clashfronts remind could publicly
+				// ping someone who already signed up. Ping crysallis directly rather
+				// than relying on the general reviewNames note above.
+				if (out.reviewNames.length && modeFlags.includes("--clashfronts")) {
+					const reviewerId = getReviewerDiscordId();
+					if (reviewerId) {
+						await channel.send(
+							`<@${reviewerId}> ⚠️ Clashfronts scan had unresolved names (see above) · review before running \`/clashfronts remind\` to avoid pinging someone who already signed up.`
+						);
+					}
+				}
+
+				await runPostScanSteps(interaction.client, channel);
 			} catch (err) {
-				console.error('[Checkin] markReturnedCheckins failed:', err.message);
+				console.error("[Scan] Reporting the scan failed:", err);
 			}
-			await sendInactivityCheckins(interaction.client, days);
 		});
 	},
 };
 
 module.exports.MODE_OUTPUT_RE = MODE_OUTPUT_RE;
 module.exports.MODE_FLAGS = MODE_FLAGS;
+module.exports.resolveModeFlags = resolveModeFlags;
+module.exports.readScanOutput = readScanOutput;
+module.exports.scanReport = scanReport;
+module.exports.scanOutcome = scanOutcome;
+module.exports.modeOptionName = modeOptionName;

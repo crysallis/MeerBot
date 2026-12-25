@@ -73,6 +73,11 @@ Today both watchdogs end the process with `os._exit(1)` and say nothing about wh
 - Rebuild the admin dist.
 - **Live check:** change one harmless setting (for example `AUTO_DELETE_SECONDS`) on the panel, confirm the next command uses it without a restart, then set it back.
 
+### Task 8 · Bot: per-run mode options (replaces A6)
+
+- Horn Rally and Clashfronts open on days that vary, so a date check would guess wrong. Instead the admin Scan Modes toggles stay the defaults and `/scan` gets one optional boolean per mode (`horn_rally`, `arena`, ...): unset keeps the admin setting, `true` adds the mode to this run, `false` skips it.
+- `resolveModeFlags(getConfig, picks)` in `scan.js`, tested in `scan.test.js`. The started reply lists the modes this run will do.
+
 ### Task 7 · Verify, docs, commit, push
 
 - **Miner:** every `test_*.py` exits 0.
@@ -88,6 +93,8 @@ Today both watchdogs end the process with `os._exit(1)` and say nothing about wh
   - this plan: a "Done" block.
 - **Commit and push:** commit each repo, then push both.
 - **Restart:** `pm2 restart meerbot --update-env` and `pm2 restart meerbot-admin`. The miner needs no restart, since each scan starts it fresh.
+
+**Done (2026-12-25).** Tasks 1 to 6 and 8 built. Miner: `src/run_guard.py` (per-run `logs/scan-*.log`, keep 30; `scan.lock` with `SCAN_BUSY` exit 4; `record_abort` prints `MODE_ABORTED` and writes an `aborted` `scan_timings` row), set up only under `__main__`, so tests that import scraper no longer wipe the log. Bot: `readScanOutput`/`scanOutcome`/`scanReport` in `scan.js` (busy, failed, partial, complete; follow-ups run whenever the snapshot saved, in their own try/catch), reply before adb, per-run mode options, admin notice corrected. Miner tests all exit 0 (`test_run_guard.py` 29 cases); `npm test` 642/642. Live checks (a real `/scan`, a setting change without restart) are left for after the restart.
 
 ## Phase 2 · Cheaper sessions and a safer release step (B1, B3, B8, B4)
 
@@ -124,4 +131,4 @@ Today both watchdogs end the process with `os._exit(1)` and say nothing about wh
 
 ## Later
 
-A6, A7 (after Phase 1's logs), A8 and A9 (with the OCR lab), F1, F2, E6, E7, B5, B6.
+A7 (after Phase 1's logs), A8 and A9 (with the OCR lab), F1, F2, E6, E7, B5, B6.

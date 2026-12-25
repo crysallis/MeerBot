@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const botConfig = require('../utils/botConfig');
 const Database = require('better-sqlite3');
-const { MODE_OUTPUT_RE, MODE_FLAGS } = require('./scan');
+const { MODE_OUTPUT_RE, MODE_FLAGS, resolveModeFlags, readScanOutput, scanReport, scanOutcome, modeOptionName } = require('./scan');
 const { loadInactiveRows } = require('../utils/inactivity');
 
 test('MODE_OUTPUT_RE matches every mode result line, including the damage scan', () => {
@@ -82,4 +82,77 @@ test('loadInactiveRows passes the last seen time through for the warning streak 
 	const byId = Object.fromEntries(loadInactiveRows(inactiveDb(), 3).map(r => [r.member_id, r]));
 	assert.equal(byId[1].last_seen_approx, '2026-10-30T00:00:00.000000');
 	assert.equal(byId[2].last_seen_approx, null);
+});
+
+const CLEAN_RUN = [
+	'LOG_FILE: scan-20261225-070000.log',
+	'Reading guild list...',
+	'Saved to DB as snapshot #42',
+	'REVIEW_NAMES: Foo, Bar',
+	'HORN_RALLY: saved 41 attendees for 2026-12-19 (44 names read).',
+	'REVIEW_NAMES: Bar, Baz',
+	'Done. 87 members.',
+].join('\r\n');
+
+test('readScanOutput reads a clean run', () => {
+	const out = readScanOutput(CLEAN_RUN);
+	assert.equal(out.busy, null);
+	assert.equal(out.snapshotSaved, true);
+	assert.equal(out.done, 'Done. 87 members.');
+	assert.equal(out.logFile, 'scan-20261225-070000.log');
+	assert.deepEqual(out.aborted, []);
+	assert.deepEqual(out.reviewNames, ['Foo', 'Bar', 'Baz']);
+	assert.deepEqual(out.modeResults, ['HORN_RALLY: saved 41 attendees for 2026-12-19 (44 names read).']);
+	assert.equal(scanOutcome(out, null), 'complete');
+});
+
+test('readScanOutput spots a busy scan, which never counts as a failure', () => {
+	const out = readScanOutput('SCAN_BUSY: another scan (pid 1234) started 2026-12-25T07:00:00Z\n');
+	assert.equal(out.busy, 'another scan (pid 1234) started 2026-12-25T07:00:00Z');
+	assert.equal(scanOutcome(out, new Error('exit 4')), 'busy');
+});
+
+test('a mode stuck after the snapshot saved is a partial success, so the follow-ups still run', () => {
+	const out = readScanOutput([
+		'LOG_FILE: scan-20261225-070000.log',
+		'Saved to DB as snapshot #42',
+		'ARENA: saved 30 entries.',
+		'MODE_ABORTED: horn_rally (stuck on the same screen)',
+	].join('\n'));
+	assert.equal(out.snapshotSaved, true);
+	assert.deepEqual(out.aborted, ['horn_rally (stuck on the same screen)']);
+	assert.equal(scanOutcome(out, new Error('exit 3')), 'partial');
+	const reply = scanReport(out, true);
+	assert.match(reply, /partly done/);
+	assert.match(reply, /Stopped: horn_rally \(stuck on the same screen\)/);
+	assert.match(reply, /ARENA: saved 30 entries/);
+	assert.match(reply, /logs\/scan-20261225-070000\.log/);
+});
+
+test('a stop before the snapshot saved is a failure and skips the follow-ups', () => {
+	const out = readScanOutput('LOG_FILE: scan-x.log\nMODE_ABORTED: guild (stuck on the same screen)\n');
+	assert.equal(out.snapshotSaved, false);
+	assert.equal(scanOutcome(out, new Error('exit 3')), 'failed');
+	assert.equal(scanOutcome(readScanOutput(''), new Error('spawn python ENOENT')), 'failed');
+});
+
+test('MODE_FAILED lines show in the report and a run without a log line still reports', () => {
+	const out = readScanOutput('Saved to DB as snapshot #1\nMODE_FAILED: arena - boom\nDone.');
+	assert.equal(out.logFile, null);
+	const reply = scanReport(out, false);
+	assert.match(reply, /Scan complete/);
+	assert.match(reply, /MODE_FAILED: arena - boom/);
+	assert.doesNotMatch(reply, /Log:/);
+});
+
+test('resolveModeFlags: unset uses the admin default, true adds a mode, false skips it', () => {
+	const config = { SCAN_ARENA: 'true', SCAN_HORN_RALLY: 'false', SCAN_CLASHFRONTS: 'true' };
+	const get = (k) => config[k];
+	assert.deepEqual(resolveModeFlags(get), ['--arena', '--clashfronts']);
+	assert.deepEqual(resolveModeFlags(get, { horn_rally: true, clashfronts: false, arena: null }), ['--arena', '--horn-rally']);
+});
+
+test('every mode flag maps to a valid slash option name', () => {
+	for (const flag of Object.values(MODE_FLAGS)) assert.match(modeOptionName(flag), /^[a-z_]{1,32}$/);
+	assert.equal(modeOptionName('--guild-duel-damage'), 'guild_duel_damage');
 });
