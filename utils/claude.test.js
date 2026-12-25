@@ -56,3 +56,32 @@ test('extractJson reads fenced JSON and falls back to the first complete object'
 test('jsonObjects yields every complete object in order, skipping broken ones', () => {
     assert.deepEqual([...claude.jsonObjects('a {"x":1} b {bad} c {"y":{"z":2}}')], [{ x: 1 }, { y: { z: 2 } }]);
 });
+
+async function withFakeResponse(response, fn) {
+    const saved = MessagesProto.create;
+    MessagesProto.create = async () => ({ usage: { input_tokens: 5, output_tokens: 3 }, ...response });
+    try { return await fn(); } finally { MessagesProto.create = saved; }
+}
+
+for (const [label, response, pattern] of [
+    ['a refusal, naming its category', { stop_reason: 'refusal', stop_details: { category: 'cyber' }, content: [] }, /refus.*cyber/i],
+    ['a reply cut off at max_tokens', { stop_reason: 'max_tokens', content: [{ type: 'text', text: '{"a":' }] }, /max_tokens/],
+    ['a failed schema', { stop_reason: 'schema_enforcement_failed', content: [{ type: 'text', text: '{}' }] }, /schema/],
+    ['an empty reply (thinking only)', { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }] }, /empty/i],
+]) {
+    test(`complete() throws on ${label}, after recording usage`, async () => {
+        const refId = `claude-badstop-${Date.now()}-${Math.random()}`;
+        await withFakeResponse(response, () =>
+            assert.rejects(claude.complete({ feature: 'translation', refId, messages: [{ role: 'user', content: 'hi' }] }), pattern));
+        assert.equal(usageRows('translation', refId).length, 1);
+        db.prepare('DELETE FROM claude_usage WHERE ref_id = ?').run(refId);
+    });
+}
+
+test('complete() ignores thinking blocks and returns only the text', async () => {
+    const refId = `claude-thinking-${Date.now()}`;
+    const { text } = await withFakeResponse({ stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: 'hmm' }, { type: 'text', text: 'answer' }] },
+        () => claude.complete({ feature: 'translation', refId, messages: [{ role: 'user', content: 'hi' }] }));
+    assert.equal(text, 'answer');
+    db.prepare('DELETE FROM claude_usage WHERE ref_id = ?').run(refId);
+});

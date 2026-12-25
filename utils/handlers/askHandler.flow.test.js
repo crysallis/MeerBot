@@ -19,7 +19,7 @@ async function ask(userId, question, modelReply) {
     const saved = { create: MessagesProto.create, usage: db.insertClaudeUsage, flag: db.insertAskFlag };
     MessagesProto.create = async body => {
         sentToClaude.push(body);
-        return { usage: { input_tokens: 1, output_tokens: 1 }, content: [{ text: JSON.stringify(modelReply) }] };
+        return { usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: 'text', text: JSON.stringify(modelReply) }] };
     };
     db.insertClaudeUsage = () => {};
     db.insertAskFlag = () => {};
@@ -83,7 +83,7 @@ async function mention(content, over = {}) {
     };
     MessagesProto.create = async body => {
         sentToClaude.push(body);
-        return { usage: { input_tokens: 1, output_tokens: 1 }, content: [{ text: JSON.stringify(over.modelReply || { reply: 'channel answer', flagged: false }) }] };
+        return { usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: 'text', text: JSON.stringify(over.modelReply || { reply: 'channel answer', flagged: false }) }] };
     };
     const flags = [];
     db.insertClaudeUsage = () => {};

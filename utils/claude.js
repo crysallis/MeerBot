@@ -33,7 +33,12 @@ async function complete({ feature, refId, model = MODELS.fast, system, messages,
     if (system) request.system = system;
     const response = await getClient().messages.create(request);
     recordUsage({ feature, refId, usage: response.usage, targetCount });
-    const text = (response.content ?? []).filter(b => b.type === 'text' || b.text).map(b => b.text).join('').trim();
+    const stop = response.stop_reason;
+    if (stop === 'refusal') throw new Error(`Claude refused (${response.stop_details?.category ?? 'no category'})`);
+    if (stop === 'max_tokens') throw new Error(`Claude reply cut off at max_tokens (${maxTokens})`);
+    if (stop === 'schema_enforcement_failed') throw new Error('Claude reply failed schema enforcement');
+    const text = (response.content ?? []).filter(b => b.type === 'text').map(b => b.text).join('').trim();
+    if (!text) throw new Error(`Claude returned an empty reply (stop_reason ${stop ?? 'unknown'})`);
     return { text, usage: response.usage, response };
 }
 
