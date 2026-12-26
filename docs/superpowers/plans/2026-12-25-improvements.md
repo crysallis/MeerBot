@@ -137,6 +137,7 @@ Today both watchdogs end the process with `os._exit(1)` and say nothing about wh
 
 - A schema-only test DB built from the miner's `init_db` plus the bot's `db.js`, so `npm test` runs without the real `guild.db`.
 - GitHub Actions for both repos.
+- Done 2026-12-25: `scripts/build-test-db.js` + `.github/workflows/test.yml` in both repos (Windows runners); the miner's horn rally test no longer reads the real `guild.db`. F4 skipped. Design `docs/superpowers/specs/2026-12-25-ci-design.md`, plan `docs/superpowers/plans/2026-12-25-ci.md`.
 
 ## Phase 7 · Website (E1, E3, E2, E4, E5)
 

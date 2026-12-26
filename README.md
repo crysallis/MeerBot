@@ -1,5 +1,7 @@
 # MeerBot
 
+[![tests](https://github.com/crysallis/MeerBot/actions/workflows/test.yml/badge.svg)](https://github.com/crysallis/MeerBot/actions/workflows/test.yml)
+
 Discord bot for AFK Journey guild management. Reads from a shared SQLite database populated by the AFKDataMining scraper and exposes guild statistics, member lookups, and admin tools as Discord slash commands.
 
 ---

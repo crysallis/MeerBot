@@ -1,0 +1,41 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check out the miner (owns the shared schema)
+        uses: actions/checkout@v7
+        with:
+          repository: crysallis/AFKDataMining
+          path: miner
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Build a schema-only test database
+        run: node scripts/build-test-db.js miner "${{ runner.temp }}/schema.db"
+
+      - name: Run tests
+        env:
+          TEST_SOURCE_DB: ${{ runner.temp }}/schema.db
+        run: npm test
+
+      - name: Build the admin and stats sites
+        run: npm run build
