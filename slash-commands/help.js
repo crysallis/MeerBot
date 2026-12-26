@@ -81,7 +81,7 @@ const COMMANDS = {
     member: {
         description: 'Look up a single guild member.',
         subcommands: [
-            { name: '/member name:',  desc: 'Shows current stats and up to 8 weeks of snapshot history. Name autocompletes. The reply is public.' },
+            { name: '/member name:',  desc: 'Shows current stats and up to 8 weeks of snapshot history, with a Full stats button that opens their page on the stats site. Name autocompletes. The reply is public.' },
             { name: '/member user:',  desc: 'Look up by @mention if the user is linked to an in-game name. The reply is public.' },
         ],
     },

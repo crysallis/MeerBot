@@ -3,6 +3,7 @@ const db = require('../db');
 const { logJobRun } = require('../jobLog');
 const botConfig = require('../botConfig');
 const { pickColor } = require('../colors');
+const { statsUrl, statsLinkRow } = require('../statsLinks');
 
 const { fmtPower, signedPower } = require('../format');
 
@@ -75,7 +76,8 @@ async function postWeeklySummary(client, channelId) {
         });
 
         const channel = await client.channels.fetch(channelId);
-        await channel.send({ embeds: [top10Embed, ...warbandEmbeds] });
+        const linkRow = statsLinkRow('Full stats', statsUrl());
+        await channel.send({ embeds: [top10Embed, ...warbandEmbeds], components: linkRow ? [linkRow] : [] });
     } catch (err) {
         console.error('[WeeklySummary] Error:', err);
     } finally {

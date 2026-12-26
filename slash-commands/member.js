@@ -10,6 +10,7 @@ const { findMemberByName, findMemberByDiscordId, memberNames } = require('../uti
 const { respondFiltered } = require('../utils/autocomplete');
 
 const { fmtPower } = require('../utils/format');
+const { memberStatsUrl, statsLinkRow } = require('../utils/statsLinks');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -122,6 +123,8 @@ module.exports = {
 
         const afkValue = current.afk_until ? `Until ${current.afk_until}` : afkNow ? 'Yes · no return date' : 'Not AF AFK';
 
+        const linkRow = statsLinkRow('Full stats', memberStatsUrl(current.ingame_name));
+        const components = linkRow ? [linkRow] : [];
         const lastScanned = history[0]?.scraped_at?.slice(0, 10);
         const embed = new EmbedBuilder()
             .setTitle(`👤 ${current.ingame_name} (in game name)${lastScanned ? ` · last scanned: ${lastScanned}` : ''}`)
@@ -201,10 +204,10 @@ module.exports = {
             await interaction.deferReply();
             const url = await createChartUrl({ chart: config, width: 700, height: 300, backgroundColor: '#1e1f22' });
             if (url) embed.setImage(url);
-            await interaction.editReply({ content: url ? '' : 'The power chart is unavailable right now.', embeds: [embed] });
+            await interaction.editReply({ content: url ? '' : 'The power chart is unavailable right now.', embeds: [embed], components });
             return;
         }
 
-        await interaction.reply({ embeds: [embed] });
+        await interaction.reply({ embeds: [embed], components });
     },
 };
