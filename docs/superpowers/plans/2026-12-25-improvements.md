@@ -154,7 +154,7 @@ A7 (after Phase 1's logs), A8 and A9 (with the OCR lab), F1, F2, E6, E7.
 
 ## B5 · Rules as hooks (done 2026-12-26)
 
-- Built as `.claude/hooks/guard-rules.js` (Node) + committed `.claude/settings.json`, tests in `test/claude-hook.test.js` (59 cases). Verified live in both the Bash and PowerShell tools. Also blocks `pm2 reload` and covers `MultiEdit`. CLAUDE.md lost the "never bare `node --test`", "never through a pipe", and "never `npm install` inside them" prohibitions; the warn rules stay as prose because shell edits bypass Edit/Write. Detail in ARCHITECTURE.md Key Files.
+- Built as `.claude/hooks/guard-rules.js` (Node) + committed `.claude/settings.json`, tests in `test/claude-hook.test.js` (62 cases). Verified live in both the Bash and PowerShell tools. Also blocks `pm2 reload` and covers `MultiEdit`. CLAUDE.md lost the "never bare `node --test`", "never through a pipe", and "never `npm install` inside them" prohibitions; the warn rules stay as prose because shell edits bypass Edit/Write. Detail in ARCHITECTURE.md Key Files.
 
 Original design notes:
 

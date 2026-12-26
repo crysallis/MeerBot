@@ -11,7 +11,7 @@ const FILTERS = new Set(['grep', 'egrep', 'rg', 'tail', 'head', 'findstr', 'sele
 const CD = new Set(['cd', 'set-location', 'sl', 'pushd', 'chdir']);
 const PM2_BLOCKED = new Set(['restart', 'start', 'stop', 'reload']);
 const NPM_INSTALL = new Set(['install', 'i', 'ci', 'add', 'isntall']);
-const NPM_VALUE_FLAGS = new Set(['--prefix', '-w', '--workspace']);
+const NPM_VALUE_FLAGS = new Set(['--prefix', '-C', '-w', '--workspace']);
 const INSERT_REPLACE = /INSERT\s+OR\s+REPLACE[\s\S]{0,300}?guild_duel_rankings|guild_duel_rankings[\s\S]{0,300}?INSERT\s+OR\s+REPLACE/i;
 
 function stripBodies(cmd) {
@@ -95,7 +95,7 @@ function npmInstallTarget(args, cwd) {
         if (a.startsWith('--prefix=')) { prefix = a.slice(9); continue; }
         if (a.startsWith('--workspace=')) { workspace = true; continue; }
         if (NPM_VALUE_FLAGS.has(a)) {
-            if (a === '--prefix') prefix = args[i + 1];
+            if (a === '--prefix' || a === '-C') prefix = args[i + 1];
             else workspace = true;
             i++;
             continue;
@@ -132,8 +132,21 @@ function checkShell(command, startCwd) {
         pipeline = [];
     };
 
-    for (const { text, sep } of segments) {
-        const seg = parseSegment(text);
+    const cwdStack = [];
+    for (const segment of segments) {
+        let text = segment.text;
+        const { sep } = segment;
+        while (text.startsWith('(')) {
+            cwdStack.push(cwd);
+            text = text.slice(1).trim();
+        }
+        let closes = 0;
+        const count = (ch) => text.split(ch).length - 1;
+        while (text.endsWith(')') && count(')') > count('(')) {
+            closes++;
+            text = text.slice(0, -1).trim();
+        }
+        const seg = text ? parseSegment(text) : null;
         if (seg) {
             pipeline.push(seg);
 
@@ -157,6 +170,7 @@ function checkShell(command, startCwd) {
                 blocks.push(`Blocked: PM2 needs elevation in this setup. Hand the user the command to run themselves: \`${seg.text}\``);
             }
         }
+        for (; closes > 0 && cwdStack.length; closes--) cwd = cwdStack.pop();
         if (sep !== '|') closePipeline();
     }
     closePipeline();

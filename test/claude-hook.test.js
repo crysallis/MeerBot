@@ -6,6 +6,7 @@ const { spawnSync } = require('node:child_process');
 const HOOK = path.join(__dirname, '..', '.claude', 'hooks', 'guard-rules.js');
 const ROOT = path.join(__dirname, '..');
 const DASH = '\u2014';
+const MSYS_ROOT = ROOT.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`);
 
 function run(input) {
     const raw = typeof input === 'string' ? input : JSON.stringify(input);
@@ -56,8 +57,11 @@ describe('guard-rules hook: node --test without the global setup', () => {
 describe('guard-rules hook: npm install in a workspace', () => {
     test('cd admin && npm install is blocked', () => blocked(shell('cd admin && npm install'), /root/));
     test('Set-Location stats; npm i is blocked', () => blocked(pwsh('Set-Location stats; npm i')));
-    test('npm ci after cd into an absolute admin path is blocked', () => blocked(shell('cd /c/vscode/DiscordBotAfkJ/admin && npm ci')));
+    test('npm ci after cd into an absolute admin path is blocked', () => blocked(shell(`cd "${MSYS_ROOT}/admin" && npm ci`)));
     test('--prefix admin is blocked', () => blocked(shell('npm install --prefix admin')));
+    test('-C admin is blocked', () => blocked(shell('npm -C admin install')));
+    test('subshell (cd admin && npm install) is blocked', () => blocked(shell('(cd admin && npm install)')));
+    test('root install after a subshell cd is allowed', () => allowed(shell('(cd admin && npm run build) && npm install')));
     test('npm --prefix stats install is blocked', () => blocked(shell('npm --prefix stats install')));
     test('cwd inside admin is blocked', () => blocked(shell('npm install chart.js', { cwd: path.join(ROOT, 'admin') })));
     test('root npm install is allowed', () => allowed(shell('npm install')));
