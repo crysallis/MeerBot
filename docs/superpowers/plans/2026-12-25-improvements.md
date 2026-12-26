@@ -131,6 +131,7 @@ Today both watchdogs end the process with `os._exit(1)` and say nothing about wh
 - Express 5 (drop `wrap()` and `body-parser`, new SPA fallback paths), `node --watch` instead of `nodemon`, then Vite 8, Tailwind, DaisyUI, Chart.js, discord.js and better-sqlite3 13.
 - Each with tests, a build and a click-through of both sites.
 - Done early (2026-12-25): `node --watch` replaced `nodemon` (D2), clearing the minimatch Dependabot alerts.
+- Done 2026-12-25: Express 5.3 (no `wrap()`, no `body-parser`, `/{*splat}` fallbacks, `req.body` defaulted to `{}`, a JSON error handler on the stats site that stopped a stack-trace page on bad JSON), helmet 9 and dotenv 18 (not in the plan, no behaviour change), Tailwind 4.3.5, DaisyUI 5.8, Chart.js 4.6, Vite 8.4 (no config changes), discord.js 14.29 (the undici override dropped, discord.js now requires the patched version itself) and better-sqlite3 13.2 (SQLite 3.54.1, N-API prebuilds). 685/685 tests. D5 (workspaces) not done.
 
 ## Phase 6 · CI (B2, F4 optional)
 

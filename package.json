@@ -22,7 +22,7 @@
   "license": "ISC",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
-    "better-sqlite3": "^12.10.0",
+    "better-sqlite3": "^13.2.0",
     "better-sqlite3-session-store": "^0.1.0",
     "daisyui": "^5.8.3",
     "discord.js": "^14.29.0",
