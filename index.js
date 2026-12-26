@@ -1,4 +1,4 @@
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 const { commandFiles } = require('./utils/commandFiles');
 const { Client, GatewayIntentBits, Partials, MessageFlags, ActivityType } = require('discord.js');
 const { initJobScheduler } = require('./utils/jobScheduler');

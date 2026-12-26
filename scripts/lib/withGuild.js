@@ -1,7 +1,7 @@
 // Require this before anything that loads utils/db: db.js reads GUILD_DB_PATH on first
 // require, and without .env loaded it falls back to the production guild.db.
 const path = require('path');
-require('dotenv').config({ path: path.join(__dirname, '..', '..', '.env') });
+require('dotenv').config({ path: path.join(__dirname, '..', '..', '.env'), quiet: true });
 
 const { Client } = require('discord.js');
 
