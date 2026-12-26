@@ -1,0 +1,160 @@
+const { weekStartOf } = require('./duelWeeks');
+
+function top10Average(values, { lowerIsBetter = false } = {}) {
+    const nums = values.filter(v => typeof v === 'number' && Number.isFinite(v));
+    if (!nums.length) return null;
+    nums.sort((a, b) => (lowerIsBetter ? a - b : b - a));
+    const best = nums.slice(0, 10);
+    return best.reduce((a, b) => a + b, 0) / best.length;
+}
+
+function seasonWindow(h, seasonId) {
+    if (!Number.isInteger(seasonId)) return null;
+    const row = h.prepare(`
+        SELECT MIN(s.scraped_at) AS first, MAX(s.scraped_at) AS last FROM snapshots s
+        WHERE s.id IN (SELECT snapshot_id FROM member_snapshots WHERE season_id = ?)
+    `).get(seasonId);
+    if (!row?.first) return null;
+    return { from: row.first.slice(0, 10), to: row.last.slice(0, 10) };
+}
+
+function latestRankings(h, memberId) {
+    const rank = sql => h.prepare(sql).get(memberId)?.rank ?? null;
+    return {
+        arena: rank('SELECT rank FROM arena_rankings WHERE member_id = ? ORDER BY scanned_at DESC LIMIT 1'),
+        honor: rank('SELECT rank FROM honor_duel_rankings WHERE member_id = ? ORDER BY scanned_at DESC LIMIT 1'),
+        lab: rank('SELECT rank FROM arcane_lab_rankings WHERE member_id = ? ORDER BY scanned_at DESC LIMIT 1'),
+        supremeArena: rank('SELECT rank FROM supreme_arena_rankings WHERE member_id = ? ORDER BY scanned_at DESC LIMIT 1'),
+        afkStages: h.prepare(`
+            SELECT phase, progress, rank FROM afk_stage_rankings
+            WHERE member_id = ? AND scanned_at = (SELECT MAX(scanned_at) FROM afk_stage_rankings WHERE member_id = ?)
+            ORDER BY phase
+        `).all(memberId, memberId),
+    };
+}
+
+// rows: [{ key, member_id, value }] already filtered and ordered by key.
+function seriesFrom(rows, memberId, lowerIsBetter = false) {
+    const byKey = new Map();
+    for (const r of rows) {
+        if (!byKey.has(r.key)) byKey.set(r.key, { values: [], mine: null });
+        const slot = byKey.get(r.key);
+        slot.values.push(r.value);
+        if (r.member_id === memberId) slot.mine = r.value;
+    }
+    const labels = [...byKey.keys()];
+    return {
+        labels,
+        member: labels.map(k => byKey.get(k).mine),
+        top10: labels.map(k => top10Average(byKey.get(k).values, { lowerIsBetter })),
+    };
+}
+
+function weekRange(win) {
+    return win ? [weekStartOf(win.from), win.to] : ['0000-00-00', '9999-99-99'];
+}
+
+function dateRange(win) {
+    return win ? [win.from, win.to] : ['0000-00-00', '9999-99-99'];
+}
+
+function powerSeries(h, memberId, seasonId) {
+    const filter = Number.isInteger(seasonId) ? 'WHERE ms.snapshot_id IN (SELECT snapshot_id FROM member_snapshots WHERE season_id = ?)' : '';
+    const rows = h.prepare(`
+        SELECT s.id AS snap, substr(s.scraped_at, 1, 10) AS label, ms.member_id, ms.combat_power_value AS value
+        FROM member_snapshots ms JOIN snapshots s ON s.id = ms.snapshot_id
+        ${filter}
+        ORDER BY s.scraped_at, s.id
+    `).all(...(filter ? [seasonId] : []));
+    const series = seriesFrom(rows.map(r => ({ key: r.snap, member_id: r.member_id, value: r.value })), memberId);
+    const labelOf = new Map(rows.map(r => [r.snap, r.label]));
+    return { ...series, labels: series.labels.map(k => labelOf.get(k)) };
+}
+
+function duelSeries(h, memberId, column, win) {
+    const where = column === 'crests' ? 'crests IS NOT NULL' : 'damage > 0';
+    const rows = h.prepare(`
+        SELECT period_start AS key, member_id, ${column} AS value FROM guild_duel_rankings
+        WHERE ${where} AND period_start BETWEEN ? AND ?
+        ORDER BY period_start
+    `).all(...weekRange(win));
+    return seriesFrom(rows, memberId);
+}
+
+function supremeArenaSeries(h, memberId, win) {
+    const rows = h.prepare(`
+        SELECT period_start AS key, member_id, rank AS value FROM supreme_arena_rankings
+        WHERE rank IS NOT NULL AND period_start BETWEEN ? AND ?
+        ORDER BY period_start
+    `).all(...weekRange(win));
+    return seriesFrom(rows, memberId, true);
+}
+
+function dreamRealmSeries(h, memberId, win) {
+    const rows = h.prepare(`
+        SELECT ds.boss_name, ds.scan_date AS key, ds.member_id, ds.rank AS value
+        FROM dream_realm_scores ds
+        LEFT JOIN dream_realm_bosses b ON b.name = ds.boss_name
+        WHERE ds.rank IS NOT NULL AND ds.scan_date BETWEEN ? AND ?
+        ORDER BY COALESCE(b.sort_order, 999), ds.boss_name, ds.scan_date
+    `).all(...dateRange(win));
+    const bosses = [...new Set(rows.map(r => r.boss_name))];
+    return bosses.map(boss => ({ boss, ...seriesFrom(rows.filter(r => r.boss_name === boss), memberId, true) }));
+}
+
+function rankWithTop10(h, table, rank) {
+    const all = h.prepare(`SELECT rank FROM ${table} WHERE rank IS NOT NULL`).all().map(r => r.rank);
+    return { rank, top10: top10Average(all, { lowerIsBetter: true }) };
+}
+
+function memberPageData(h, memberId, { seasonId = null } = {}) {
+    const m = h.prepare(`
+        SELECT m.id, m.ingame_name, m.discord_id, m.first_seen, w.name AS warband
+        FROM members m LEFT JOIN warbands w ON w.id = m.warband_id
+        WHERE m.id = ? AND m.active = 1 AND m.pending = 0
+    `).get(memberId);
+    if (!m) return null;
+
+    const win = seasonWindow(h, seasonId);
+    const season = win ? seasonId : null;
+    const latestSnap = h.prepare('SELECT MAX(id) AS id FROM snapshots').get()?.id ?? null;
+    const latest = h.prepare(`
+        SELECT ms.combat_power_value AS power, ms.last_active FROM member_snapshots ms
+        JOIN snapshots s ON s.id = ms.snapshot_id
+        WHERE ms.member_id = ? ORDER BY s.scraped_at DESC, s.id DESC LIMIT 1
+    `).get(m.id);
+    const ranked = h.prepare(`
+        SELECT ms.member_id FROM member_snapshots ms JOIN members m ON m.id = ms.member_id
+        WHERE ms.snapshot_id = ? AND m.active = 1 AND m.pending = 0
+        ORDER BY ms.combat_power_value DESC
+    `).all(latestSnap).map(r => r.member_id);
+    const afk = h.prepare('SELECT return_date FROM member_afk WHERE member_id = ?').get(m.id);
+
+    const power = powerSeries(h, m.id, season);
+    const owned = power.member.filter(v => v != null);
+    const rankings = latestRankings(h, m.id);
+
+    return {
+        member: { id: m.id, name: m.ingame_name, warband: m.warband ?? null, linked: !!m.discord_id, firstSeen: m.first_seen?.slice(0, 10) ?? null },
+        tiles: {
+            power: latest?.power ?? null,
+            powerRank: ranked.includes(m.id) ? ranked.indexOf(m.id) + 1 : null,
+            growth: owned.length >= 2 ? owned.at(-1) - owned[0] : null,
+            lastActive: latest?.last_active ?? null,
+            afk: { now: !!afk, until: afk?.return_date ?? null },
+        },
+        power,
+        crests: duelSeries(h, m.id, 'crests', win),
+        damage: duelSeries(h, m.id, 'damage', win),
+        supremeArena: supremeArenaSeries(h, m.id, win),
+        dreamRealm: dreamRealmSeries(h, m.id, win),
+        rankings: {
+            arena: rankWithTop10(h, 'arena_rankings', rankings.arena),
+            honor: rankWithTop10(h, 'honor_duel_rankings', rankings.honor),
+            lab: rankWithTop10(h, 'arcane_lab_rankings', rankings.lab),
+            afkStages: rankings.afkStages,
+        },
+    };
+}
+
+module.exports = { top10Average, seasonWindow, latestRankings, memberPageData };

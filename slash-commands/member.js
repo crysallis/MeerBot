@@ -11,6 +11,7 @@ const { respondFiltered } = require('../utils/autocomplete');
 
 const { fmtPower } = require('../utils/format');
 const { memberStatsUrl, statsLinkRow } = require('../utils/statsLinks');
+const { latestRankings } = require('../utils/memberPage');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -83,28 +84,8 @@ module.exports = {
 
         const mid = current.member_id;
 
-        const afkStages = db.prepare(`
-            SELECT phase, progress, rank FROM afk_stage_rankings
-            WHERE member_id = ?
-              AND scanned_at = (SELECT MAX(scanned_at) FROM afk_stage_rankings WHERE member_id = ?)
-            ORDER BY phase
-        `).all(mid, mid);
-        const supremeArena = db.prepare(`
-            SELECT rank FROM supreme_arena_rankings WHERE member_id = ?
-            ORDER BY scanned_at DESC LIMIT 1
-        `).get(mid);
-        const arena = db.prepare(`
-            SELECT rank FROM arena_rankings WHERE member_id = ?
-            ORDER BY scanned_at DESC LIMIT 1
-        `).get(mid);
-        const honor = db.prepare(`
-            SELECT rank FROM honor_duel_rankings WHERE member_id = ?
-            ORDER BY scanned_at DESC LIMIT 1
-        `).get(mid);
-        const arcaneLab = db.prepare(`
-            SELECT rank FROM arcane_lab_rankings WHERE member_id = ?
-            ORDER BY scanned_at DESC LIMIT 1
-        `).get(mid);
+        const ranks = latestRankings(db, mid);
+        const afkStages = ranks.afkStages;
         const guildDuel = latestDuelWeek(db, mid);
         const afkThatWeek = guildDuel ? isMemberAfkForWeek(db, mid, guildDuel.period_start) : false;
         const afkNow = !!db.prepare('SELECT 1 FROM member_afk WHERE member_id = ?').get(mid);
@@ -139,7 +120,7 @@ module.exports = {
             )
             .setColor(color);
 
-        const rankStr = (row) => (row && row.rank != null) ? `#${row.rank}` : '·';
+        const rankStr = (rank) => rank != null ? `#${rank}` : '·';
         const guildDuelValue = duelCrestsText(guildDuel, afkThatWeek, afkNow);
         const guildDuelDamage = duelDamageText(
             guildDuel,
@@ -149,10 +130,10 @@ module.exports = {
 
         embed.addFields(
             { name: '🏔️ AFK Stages',    value: afkStagesValue,        inline: true },
-            { name: '⚔️ Supreme Arena',  value: rankStr(supremeArena), inline: true },
-            { name: '🥊 Arena',          value: rankStr(arena),        inline: true },
-            { name: '🎖️ Honor Duel',     value: rankStr(honor),        inline: true },
-            { name: '🧪 Arcane Lab',     value: rankStr(arcaneLab),    inline: true },
+            { name: '⚔️ Supreme Arena',  value: rankStr(ranks.supremeArena), inline: true },
+            { name: '🥊 Arena',          value: rankStr(ranks.arena),        inline: true },
+            { name: '🎖️ Honor Duel',     value: rankStr(ranks.honor),        inline: true },
+            { name: '🧪 Arcane Lab',     value: rankStr(ranks.lab),    inline: true },
             { name: '⚜️ Guild Duel Crests', value: guildDuelValue,     inline: true },
             { name: '💥 Guild Duel Damage', value: guildDuelDamage,   inline: true },
             { name: '🎺 Horn Rally',        value: hornRallyText(memberHornStatus(db, mid), afkNow), inline: true },
