@@ -27,6 +27,7 @@
       <span id="user-ingame" class="user-ingame"></span>
       <span id="user-name" class="user-name"></span>
       <img id="user-avatar" class="user-avatar hidden" alt="" />
+      <button id="my-stats-btn" class="btn btn-primary btn-sm hidden">My Stats</button>
       <div class="theme-controls">
         <select id="theme-select" class="theme-picker"></select>
       </div>
@@ -46,6 +47,7 @@
       <button class="tab" data-tab="suparena">Sup Arena</button>
       <button class="tab" data-tab="lab">Arcane Lab</button>
       <button class="tab" data-tab="guildduel">Guild Duel</button>
+      <button class="tab" data-tab="member">Member</button>
       <button class="tab" data-tab="preview">Theme Preview</button>
     </div>
 
@@ -241,6 +243,32 @@
     </section>
 
     <!-- Theme Preview -->
+    <section id="tab-member" class="tab-content hidden">
+      <div class="controls">
+        <label>Member <select class="member-pick"></select></label>
+        <label>Season <select class="member-season"></select></label>
+      </div>
+      <p class="member-message hidden"></p>
+      <div class="member-body hidden">
+        <div class="member-head">
+          <h2 class="member-name"></h2>
+          <span class="member-sub"></span>
+        </div>
+        <div class="stat-cards member-tiles"></div>
+        <div class="member-grid">
+          <div class="chart-box" data-card="power"><h2>Power over time</h2><canvas></canvas><p class="member-empty hidden">No data yet</p></div>
+          <div class="chart-box" data-card="crests"><h2>Guild Duel crests per week</h2><canvas></canvas><p class="member-empty hidden">No data yet</p></div>
+          <div class="chart-box" data-card="damage"><h2>Guild Duel damage per week</h2><canvas></canvas><p class="member-empty hidden">No data yet</p></div>
+          <div class="chart-box" data-card="supremeArena"><h2>Supreme Arena rank</h2><canvas></canvas><p class="member-empty hidden">No data yet</p></div>
+          <div class="chart-box" data-card="dreamRealm"><h2>Dream Realm rank</h2><div class="controls"><select class="member-boss"></select></div><canvas></canvas><p class="member-empty hidden">No data yet</p></div>
+          <div class="chart-box member-rankings"><h2>Rankings now</h2>
+            <table><thead><tr><th>Mode</th><th>Rank</th><th>Top 10 average</th></tr></thead><tbody></tbody></table>
+            <p class="member-afkstages"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section id="tab-preview" class="tab-content hidden">
       <div class="preview-grid">
 

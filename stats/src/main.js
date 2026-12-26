@@ -10,6 +10,7 @@ import { initArena }      from './charts/arena.js';
 import { initSupArena }   from './charts/supremeArena.js';
 import { initLab }        from './charts/lab.js';
 import { initGuildDuel }  from './charts/guildDuel.js';
+import { initMember, showMember, memberHash } from './charts/member.js';
 import { getCSSVar } from './utils.js';
 import { presenceHtml } from '../../shared/dom.js';
 import { parseHash, buildHash, pickOption, rememberHash, takeRememberedHash } from './hashState.mjs';
@@ -105,6 +106,20 @@ async function boot() {
         });
     });
 
+    const myStats = document.getElementById('my-stats-btn');
+    if (me.memberId && me.ingameName) {
+        myStats.classList.remove('hidden');
+        myStats.addEventListener('click', async () => {
+            if (initialized.member) {
+                await activateTab('member');
+                await showMember(me.ingameName);
+            } else {
+                history.replaceState(null, '', buildHash({ tab: 'member', member: me.ingameName }));
+                await activateTab('member', { fromHash: true });
+            }
+        });
+    }
+
     loadPresence();
     setInterval(loadPresence, 45000);
 
@@ -137,7 +152,10 @@ async function loadPresence() {
 
 async function activateTab(name, { fromHash = false } = {}) {
     const current = parseHash(location.hash);
-    if (!fromHash && current.tab !== name) history.replaceState(null, '', buildHash({ tab: name, params: initialized[name] ? selectParams(name) : {} }));
+    if (!fromHash && current.tab !== name) {
+        const hash = name === 'member' && initialized.member ? memberHash() : buildHash({ tab: name, params: initialized[name] ? selectParams(name) : {} });
+        history.replaceState(null, '', hash);
+    }
     else if (!current.tab) history.replaceState(null, '', buildHash({ tab: name }));
     document.querySelectorAll('.tab').forEach(b =>
         b.classList.toggle('active', b.dataset.tab === name)
@@ -158,6 +176,7 @@ async function activateTab(name, { fromHash = false } = {}) {
         if (name === 'suparena')   await initSupArena(me);
         if (name === 'lab')        await initLab(me);
         if (name === 'guildduel')  await initGuildDuel(me);
+        if (name === 'member')     await initMember(me, current.tab === 'member' ? { name: current.member, season: current.params.season ?? null } : {});
         // preview tab is static HTML · no async init needed
         if (fromHash) applyHashToSelects(name);
         updateChartTheme();

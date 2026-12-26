@@ -378,3 +378,15 @@ canvas { max-height: 400px; }
 #chart-guildduel-damage { max-height: none; }
 .data-table td.dmg-none { color: var(--color-error); font-weight: 600; }
 .data-table td.dmg-afk, .data-table td.dmg-blank { opacity: .65; }
+
+/* Member page */
+.member-head { display: flex; align-items: baseline; gap: .75rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.member-name { font-size: 1.4rem; font-weight: 700; color: var(--color-base-content); }
+.member-sub { font-size: .85rem; color: var(--color-base-content); opacity: .75; }
+.member-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 1rem; }
+.member-message, .member-empty { color: var(--color-base-content); opacity: .7; font-size: .9rem; padding: 1rem 0; }
+.member-rankings table { width: 100%; font-size: .9rem; border-collapse: collapse; color: var(--color-base-content); }
+.member-rankings th { text-align: left; font-weight: 600; opacity: .7; padding: .35rem .25rem; border-bottom: 1px solid var(--color-base-300); }
+.member-rankings td { padding: .35rem .25rem; border-bottom: 1px solid var(--color-base-300); }
+.member-afkstages { margin-top: .75rem; font-size: .9rem; color: var(--color-base-content); }
+@media (max-width: 480px) { .member-grid { grid-template-columns: 1fr; } }
