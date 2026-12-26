@@ -9,6 +9,7 @@ const db        = require('../utils/db');
 const botConfig = require('../utils/botConfig');
 const { thresholdsFromConfig } = require('../utils/guildDuelLow');
 const { crestReport, damageReport } = require('../utils/guildDuelRows');
+const { memberPageData } = require('../utils/memberPage');
 const auth      = require('./auth');
 
 const PORT = process.env.STATS_PORT || 3002;
@@ -249,6 +250,22 @@ app.get('/api/lab', (req, res) => {
     }
 });
 
+// GET /api/member/:id?season=<id> · one member's page: tiles, history series and guild top-10 lines
+function memberRoute(req, res) {
+    try {
+        const id = Number(req.params.id);
+        if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Bad member id' });
+        const season = Number(req.query.season);
+        const data = memberPageData(db, id, { seasonId: Number.isInteger(season) && season > 0 ? season : null });
+        if (!data) return res.status(404).json({ error: 'No stats for that member' });
+        res.json(data);
+    } catch (err) {
+        console.error('[stats] /api/member error:', err);
+        res.status(500).json({ error: 'Database error' });
+    }
+}
+app.get('/api/member/:id', memberRoute);
+
 // GET /api/presence · heartbeat + who else is currently viewing the stats site
 app.get('/api/presence', (req, res) => {
     try {
@@ -279,4 +296,4 @@ if (require.main === module) {
         console.log(`[stats] Server running on http://127.0.0.1:${PORT}`);
     });
 }
-module.exports = { app };
+module.exports = { app, memberRoute };
