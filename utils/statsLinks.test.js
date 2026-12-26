@@ -4,7 +4,7 @@ const { statsUrl, memberStatsUrl, statsLinkRow } = require('./statsLinks');
 
 test('builds the site URL from a bare host', () => {
     assert.equal(statsUrl('', 'stats.example.com'), 'https://stats.example.com/');
-    assert.equal(statsUrl('#guildduel', 'stats.example.com'), 'https://stats.example.com/#guildduel');
+    assert.equal(statsUrl('?tab=guildduel', 'stats.example.com'), 'https://stats.example.com/?tab=guildduel');
 });
 
 test('a host given with a scheme or trailing slash still gives one clean URL', () => {
@@ -18,7 +18,7 @@ test('no host means no URL', () => {
 });
 
 test('member URL encodes the in-game name', () => {
-    assert.equal(memberStatsUrl('Sir_Bob Ø', 'h.io'), 'https://h.io/#member/Sir_Bob%20%C3%98');
+    assert.equal(memberStatsUrl('Sir_Bob Ø', 'h.io'), 'https://h.io/?tab=member&name=Sir_Bob%20%C3%98');
 });
 
 test('link row is a single link button, or null without a URL', () => {

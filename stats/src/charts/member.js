@@ -1,6 +1,6 @@
 import { Chart, registerables } from 'chart.js';
 import { getCSSVar, cssVarRgba, fetchSeasons } from '../utils.js';
-import { buildHash } from '../hashState.mjs';
+import { buildUrl, parseUrl } from '../urlState.mjs';
 import { resolveSeason, seasonOptions, findMember, findMe } from '../memberPick.mjs';
 import { formatDamage } from './guildDuelDamage.mjs';
 Chart.register(...registerables);
@@ -33,13 +33,13 @@ const fmtRank = v => (v == null ? '·' : `#${Math.round(v)}`);
 const fmtAvgRank = v => (v == null ? '·' : `#${v.toFixed(1)}`);
 const fmtCount = v => (v == null ? '·' : Math.round(v).toLocaleString());
 
-export function memberHash() {
-    return buildHash({ tab: 'member', member: state.name, params: { season: state.season || 'all' } });
+export function memberUrl() {
+    return buildUrl({ tab: 'member', member: state.name, params: { season: state.season || 'all' }, preview: parseUrl(location.search).preview });
 }
 
-function writeHash() {
+function writeUrl() {
     if (section().classList.contains('hidden')) return;
-    history.replaceState(null, '', memberHash());
+    history.replaceState(null, '', memberUrl());
 }
 
 function message(text) {
@@ -89,25 +89,13 @@ export function myName() {
     return findMe(members, viewer)?.ingame_name ?? null;
 }
 
-export function seasonFromHash(value) {
-    return resolveSeason(value, seasonList);
-}
-
-export function currentMember() {
-    return state.name;
-}
-
-export function currentSeason() {
-    return state.season;
-}
-
 export async function showMember(name, season = state.season) {
     const m = findMember(members, name);
     const applied = season === '' ? '' : resolveSeason(season, seasonList);
     state = { name: m ? m.ingame_name : name, season: applied };
     q('.member-pick').value = m ? m.ingame_name : '';
     q('.member-season').value = state.season;
-    writeHash();
+    writeUrl();
     const seq = ++requestSeq;
     if (!m) return message('No stats for that member.');
 

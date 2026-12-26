@@ -114,7 +114,7 @@ Rules that silently break things when missed. Full background for each is in ARC
 
 **Admin (`admin/`):** `server.js` routes (`errorHandler` from `errors.js`; Express 5 catches async rejections and leaves `req.body` undefined on a bodyless request, so a middleware defaults it to `{}`; SPA fallback is `/{*splat}`, checks in `validate.js`) · `auth.js` OAuth, tiers, CSRF, `OPERATIONS`, audit · `permissionRules.js` · `src/` Vite app (`main.js`, one module per tab, `utils.js` `api`/`act`, `chipPicker.js`) · `REMOTE_ACCESS.md` Cloudflare tunnel setup
 
-**Stats (`stats/`):** `server.js` + `auth.js` (RiffRaff + Black Bulls only) · `src/` Vite app, charts in `src/charts/` (`member.js` owns the `#member/<name>` hash), `src/hashState.mjs` tab and filter state in the URL hash · **Shared frontend:** `shared/theme.css`, `shared/themes/*.css`, `shared/themes.js`, `shared/dom.js`
+**Stats (`stats/`):** `server.js` + `auth.js` (RiffRaff + Black Bulls only) · `src/` Vite app, charts in `src/charts/` (`member.js` owns the `?tab=member&name=` address), `src/urlState.mjs` tab and filter state in the query string · **Shared frontend:** `shared/theme.css`, `shared/themes/*.css`, `shared/themes.js`, `shared/dom.js`
 
 **Scripts:** `scripts/lib/withGuild.js` · `onboard-guild.js` (dry run unless `--apply`) · `list-roles.js`/`list-channels.js`/`show-server-structure.js` (refresh the gitignored `data/` snapshots) · `backfill-*.js` · `release-check.js` · `check-updates.js`
 

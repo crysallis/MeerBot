@@ -10,10 +10,10 @@ import { initArena }      from './charts/arena.js';
 import { initSupArena }   from './charts/supremeArena.js';
 import { initLab }        from './charts/lab.js';
 import { initGuildDuel }  from './charts/guildDuel.js';
-import { initMember, showMember, memberHash, currentMember, currentSeason, seasonFromHash, myName, whenReady } from './charts/member.js';
+import { initMember, showMember, memberUrl, myName, whenReady } from './charts/member.js';
 import { getCSSVar } from './utils.js';
 import { presenceHtml } from '../../shared/dom.js';
-import { parseHash, buildHash, pickOption, rememberHash, takeRememberedHash } from './hashState.mjs';
+import { parseUrl, buildUrl, pickOption, rememberUrl, takeRememberedUrl } from './urlState.mjs';
 
 function updateChartTheme() {
     const gridColor = getCSSVar('--color-base-content');
@@ -53,16 +53,20 @@ function initTheme() {
 let me = null;
 const initialized = {};
 
+function writeUrl(state) {
+    history.replaceState(null, '', buildUrl({ ...state, preview: parseUrl(location.search).preview }));
+}
+
 async function boot() {
     const res = await fetch('/auth/me');
     if (!res.ok) {
-        rememberHash(sessionStorage, location.hash);
+        rememberUrl(sessionStorage, location.search);
         document.getElementById('login-overlay').classList.remove('hidden');
         return;
     }
     me = await res.json();
-    const remembered = takeRememberedHash(sessionStorage);
-    if (!location.hash && remembered) history.replaceState(null, '', remembered);
+    const remembered = takeRememberedUrl(sessionStorage);
+    if (!parseUrl(location.search).tab && remembered) history.replaceState(null, '', remembered);
 
     const nameEl   = document.getElementById('user-name');
     const igEl     = document.getElementById('user-ingame');
@@ -87,7 +91,7 @@ async function boot() {
         location.reload();
     });
 
-    if (!new URLSearchParams(location.search).has('preview')) {
+    if (!parseUrl(location.search).preview) {
         document.querySelector('.tab[data-tab="preview"]')?.remove();
         document.getElementById('tab-preview')?.remove();
     }
@@ -100,9 +104,9 @@ async function boot() {
             const el = e.target;
             if (el.tagName !== 'SELECT' || !el.id) return;
             const name = section.id.replace(/^tab-/, '');
-            const h = parseHash(location.hash);
-            const params = h.tab === name ? h.params : {};
-            history.replaceState(null, '', buildHash({ tab: name, member: h.tab === name ? h.member : null, params: { ...params, [el.id]: el.value } }));
+            const u = parseUrl(location.search);
+            const params = u.tab === name ? u.params : {};
+            writeUrl({ tab: name, params: { ...params, [el.id]: el.value } });
         });
     });
 
@@ -116,41 +120,25 @@ async function boot() {
                 const name = myName();
                 if (name) await showMember(name);
             } else {
-                history.replaceState(null, '', buildHash({ tab: 'member' }));
-                await activateTab('member', { fromHash: true });
+                writeUrl({ tab: 'member' });
+                await activateTab('member', { fromUrl: true });
             }
         });
     }
 
-    window.addEventListener('hashchange', async () => {
-        const h = parseHash(location.hash);
-        if (!document.querySelector(`.tab[data-tab="${CSS.escape(h.tab || '')}"]`)) return;
-        if (h.tab === 'member' && initialized.member) {
-            activateTab('member', { fromHash: true });
-            await whenReady();
-            const name = h.member ?? currentMember();
-            const season = seasonFromHash(h.params.season);
-            const sameName = String(name ?? '').toLowerCase() === String(currentMember() ?? '').toLowerCase();
-            if (name && (!sameName || season !== currentSeason())) showMember(name, season);
-            return;
-        }
-        activateTab(h.tab, { fromHash: true });
-        if (initialized[h.tab]) applyHashToSelects(h.tab);
-    });
-
     loadPresence();
     setInterval(loadPresence, 45000);
 
-    const start = parseHash(location.hash).tab;
-    activateTab(document.querySelector(`.tab[data-tab="${CSS.escape(start || '')}"]`) ? start : 'overview', { fromHash: true });
+    const start = parseUrl(location.search).tab;
+    activateTab(document.querySelector(`.tab[data-tab="${CSS.escape(start || '')}"]`) ? start : 'overview', { fromUrl: true });
 }
 
 function selectParams(name) {
     return Object.fromEntries([...document.querySelectorAll(`#tab-${name} select[id]`)].map(sel => [sel.id, sel.value]));
 }
 
-function applyHashToSelects(name) {
-    const h = parseHash(location.hash);
+function applyUrlToSelects(name) {
+    const h = parseUrl(location.search);
     if (h.tab !== name) return;
     document.querySelectorAll(`#tab-${name} select[id]`).forEach(sel => {
         const value = pickOption([...sel.options].map(o => o.value), h.params[sel.id]);
@@ -168,13 +156,13 @@ async function loadPresence() {
     if (el) el.innerHTML = presenceHtml(data);
 }
 
-async function activateTab(name, { fromHash = false } = {}) {
-    const current = parseHash(location.hash);
-    if (!fromHash && current.tab !== name) {
-        const hash = name === 'member' && initialized.member ? memberHash() : buildHash({ tab: name, params: initialized[name] ? selectParams(name) : {} });
-        history.replaceState(null, '', hash);
+async function activateTab(name, { fromUrl = false } = {}) {
+    const current = parseUrl(location.search);
+    if (!fromUrl && current.tab !== name) {
+        if (name === 'member' && initialized.member) history.replaceState(null, '', memberUrl());
+        else writeUrl({ tab: name, params: initialized[name] ? selectParams(name) : {} });
     }
-    else if (!current.tab) history.replaceState(null, '', buildHash({ tab: name }));
+    else if (!current.tab) writeUrl({ tab: name });
     document.querySelectorAll('.tab').forEach(b =>
         b.classList.toggle('active', b.dataset.tab === name)
     );
@@ -196,7 +184,7 @@ async function activateTab(name, { fromHash = false } = {}) {
         if (name === 'guildduel')  await initGuildDuel(me);
         if (name === 'member')     await initMember(me, current.tab === 'member' ? { name: current.member, season: current.params.season ?? null } : {});
         // preview tab is static HTML · no async init needed
-        if (fromHash) applyHashToSelects(name);
+        if (fromUrl) applyUrlToSelects(name);
         updateChartTheme();
     } catch (err) {
         console.error('[stats] init error for tab:', name, err);

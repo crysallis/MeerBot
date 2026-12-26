@@ -1,13 +1,13 @@
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 
-function statsUrl(hash = '', host = process.env.STATS_PUBLIC_HOST) {
+function statsUrl(query = '', host = process.env.STATS_PUBLIC_HOST) {
     const clean = String(host ?? '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
     if (!clean) return null;
-    return `https://${clean}/${hash}`;
+    return `https://${clean}/${query}`;
 }
 
 function memberStatsUrl(name, host = process.env.STATS_PUBLIC_HOST) {
-    return statsUrl(`#member/${encodeURIComponent(name)}`, host);
+    return statsUrl(`?tab=member&name=${encodeURIComponent(name)}`, host);
 }
 
 function statsLinkRow(label, url) {

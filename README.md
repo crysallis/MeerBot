@@ -39,7 +39,7 @@ The stats site (`stats/`) is a separate Vite + Tailwind v4 + DaisyUI v5 app that
 - **Member page:** the Member tab shows one RiffRaff member's power, growth, last active and AFK, plus history charts (power, Guild Duel crests and damage, Supreme Arena, Dream Realm) next to the top-10 average, and their current Arena, Honor Duel, Arcane Lab and AFK Stages ranks. Leadership notes, warnings and check-ins never appear there.
 - **My Stats:** a header button that opens your own page. It shows only for logged-in members whose Discord account is linked to a current RiffRaff member, so Black Bulls visitors see the guild charts and anyone's page but have no button.
 - **Full stats buttons:** `/member` replies and the Monday weekly summary carry a link button to the site when `STATS_PUBLIC_HOST` is set.
-- **Shareable links:** the open tab and its dropdowns live in the address (`#power?power-season=8`, `#member/<name>?season=8` or `season=all`), so a copied link opens the same view, and a link opened before logging in comes back after login. The Theme Preview tab only shows with `?preview` in the address.
+- **Shareable links:** the open tab and its dropdowns live in the address (`?tab=power&power-season=8`, `?tab=member&name=<name>&season=8` or `season=all`), so a copied link opens the same view, and a link opened before logging in comes back after login. The Theme Preview tab only shows with `&preview` (or `?preview`) in the address.
 
 ### Updating after code changes
 
