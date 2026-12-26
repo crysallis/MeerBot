@@ -3,7 +3,7 @@ require('dotenv').config({ path: require('path').join(__dirname, '../.env'), qui
 
 const express   = require('express');
 const helmet    = require('helmet');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const path      = require('path');
 const db        = require('../utils/db');
 const botConfig = require('../utils/botConfig');
