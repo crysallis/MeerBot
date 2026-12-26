@@ -29,6 +29,9 @@ jobs:
       - name: Install packages
         run: npm ci
 
+      - name: Build the admin and stats sites (the server tests serve their dist)
+        run: npm run build
+
       - name: Build a schema-only test database
         run: node scripts/build-test-db.js miner "${{ runner.temp }}/schema.db"
 
@@ -36,6 +39,3 @@ jobs:
         env:
           TEST_SOURCE_DB: ${{ runner.temp }}/schema.db
         run: npm test
-
-      - name: Build the admin and stats sites
-        run: npm run build
