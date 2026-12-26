@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
-const { top10Average, seasonWindow, latestRankings, memberPageData } = require('./memberPage');
+const { top10Average, seasonWindow, latestRankings, memberPageData, seasonsWithData } = require('./memberPage');
 
 function memDb() {
     const h = new Database(':memory:');
@@ -135,12 +135,12 @@ test('latestRankings reads each mode and the latest AFK Stages scan', () => {
     assert.deepEqual(r.afkStages, [{ phase: 1, progress: '1500', rank: 20 }, { phase: 2, progress: '900', rank: 25 }]);
 });
 
-test('seasonWindow is null for null, unknown and empty seasons, and spans the season snapshot dates otherwise', () => {
+test('seasonWindow is null for null, unknown and empty seasons', () => {
     const h = memDb();
     assert.equal(seasonWindow(h, null), null);
     assert.equal(seasonWindow(h, 99), null);
     assert.equal(seasonWindow(h, 'x'), null);
-    assert.deepEqual(seasonWindow(h, 7), { from: '2026-11-02', to: '2026-11-09' });
+
 });
 
 test('a season keeps only its snapshots, weeks and scan dates', () => {
@@ -156,4 +156,45 @@ test('a season keeps only its snapshots, weeks and scan dates', () => {
     assert.deepEqual(d.crests.labels, ['2026-11-09']);
     assert.deepEqual(d.dreamRealm[0].labels, ['2026-11-05']);
     assert.equal(d.tiles.power, 1300);
+});
+
+test('a boss listed in two seasons is counted once per score', () => {
+    const h = memDb();
+    h.exec("INSERT INTO dream_realm_bosses (id, name, season, sort_order) VALUES (1, 'Zeta', 1, 5), (2, 'Zeta', 8, 1), (3, 'Alpha', 8, 2)");
+    const dr = h.prepare('INSERT INTO dream_realm_scores (member_id, boss_id, boss_name, scan_date, rank) VALUES (?, ?, ?, ?, ?)');
+    for (let i = 1; i <= 12; i++) dr.run(i, 2, 'Zeta', '2026-11-10', i);
+    dr.run(1, 3, 'Alpha', '2026-11-11', 4);
+    const d = memberPageData(h, 1);
+    assert.deepEqual(d.dreamRealm.map(b => b.boss), ['Zeta', 'Alpha']);
+    assert.deepEqual(d.dreamRealm[0].top10, [5.5]);
+});
+
+test('the newest season stays open and an older season runs up to the next one', () => {
+    const h = memDb();
+    assert.deepEqual(seasonWindow(h, 7), { from: '2026-11-02', to: '2026-11-15' });
+    assert.deepEqual(seasonWindow(h, 8), { from: '2026-11-16', to: '9999-12-31' });
+    h.exec("INSERT INTO dream_realm_bosses (id, name, sort_order) VALUES (1, 'Zeta', 1)");
+    h.exec("INSERT INTO dream_realm_scores (member_id, boss_id, boss_name, scan_date, rank) VALUES (1, 1, 'Zeta', '2026-11-12', 3), (1, 1, 'Zeta', '2026-11-20', 2)");
+    assert.deepEqual(memberPageData(h, 1, { seasonId: 7 }).dreamRealm[0].labels, ['2026-11-12']);
+    assert.deepEqual(memberPageData(h, 1, { seasonId: 8 }).dreamRealm[0].labels, ['2026-11-20']);
+});
+
+test('the current top-10 average leaves out former and pending members', () => {
+    const h = memDb();
+    const ar = h.prepare('INSERT INTO arena_rankings (member_id, rank) VALUES (?, ?)');
+    ar.run(20, 1);
+    ar.run(21, 2);
+    for (let i = 1; i <= 10; i++) ar.run(i, i + 10);
+    assert.deepEqual(memberPageData(h, 1).rankings.arena, { rank: 11, top10: 15.5 });
+});
+
+test('the reply says which season was applied', () => {
+    const h = memDb();
+    assert.equal(memberPageData(h, 1, { seasonId: 8 }).season, 8);
+    assert.equal(memberPageData(h, 1, { seasonId: 3 }).season, null);
+    assert.equal(memberPageData(h, 1).season, null);
+});
+
+test('seasonsWithData lists only seasons that have snapshots', () => {
+    assert.deepEqual([...seasonsWithData(memDb())].sort(), [7, 8]);
 });

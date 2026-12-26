@@ -1,6 +1,7 @@
 import { Chart, registerables } from 'chart.js';
 import { getCSSVar, cssVarRgba, fetchSeasons } from '../utils.js';
 import { buildHash } from '../hashState.mjs';
+import { resolveSeason, seasonOptions, findMember, findMe } from '../memberPick.mjs';
 import { formatDamage } from './guildDuelDamage.mjs';
 Chart.register(...registerables);
 
@@ -12,6 +13,9 @@ let state = { name: null, season: '' };
 let data = null;
 const charts = {};
 let requestSeq = 0;
+let seasonList = [];
+let viewer = null;
+let ready = null;
 
 function fmtPower(v) {
     if (v == null) return '·';
@@ -34,6 +38,7 @@ export function memberHash() {
 }
 
 function writeHash() {
+    if (section().classList.contains('hidden')) return;
     history.replaceState(null, '', memberHash());
 }
 
@@ -43,9 +48,20 @@ function message(text) {
     q('.member-body').classList.toggle('hidden', !!text);
 }
 
-export async function initMember(me, { name = null, season = null } = {}) {
+export function initMember(me, opts = {}) {
+    ready = setup(me, opts);
+    return ready;
+}
+
+export async function whenReady() {
+    await ready;
+}
+
+async function setup(me, { name = null, season = null }) {
+    viewer = me;
     const [mres, seasons] = await Promise.all([fetch('/api/members').then(r => r.json()), fetchSeasons()]);
     members = [...mres.members].sort((a, b) => a.ingame_name.localeCompare(b.ingame_name));
+    seasonList = seasons;
 
     const pick = q('.member-pick');
     pick.innerHTML = '';
@@ -55,34 +71,46 @@ export async function initMember(me, { name = null, season = null } = {}) {
     const seasonSel = q('.member-season');
     seasonSel.innerHTML = '';
     seasonSel.append(new Option('All seasons', ''));
-    for (const s of seasons) seasonSel.append(new Option(s.name, String(s.id)));
-    const active = seasons.find(s => s.active);
-    const fromHash = season === 'all' ? '' : season;
-    const wanted = fromHash != null && [...seasonSel.options].some(o => o.value === fromHash) ? fromHash : (active ? String(active.id) : '');
+    for (const s of seasonOptions(seasons)) seasonSel.append(new Option(s.name, String(s.id)));
+    const wanted = resolveSeason(season, seasons);
     seasonSel.value = wanted;
+    state.season = wanted;
 
     pick.addEventListener('change', () => pick.value && showMember(pick.value, seasonSel.value));
     seasonSel.addEventListener('change', () => state.name && showMember(state.name, seasonSel.value));
     q('.member-boss').addEventListener('change', renderDreamRealm);
 
-    const start = name ?? me?.ingameName ?? null;
+    const start = name ?? myName();
     if (start) await showMember(start, wanted);
     else message('Pick a member to see their stats.');
+}
+
+export function myName() {
+    return findMe(members, viewer)?.ingame_name ?? null;
+}
+
+export function seasonFromHash(value) {
+    return resolveSeason(value, seasonList);
 }
 
 export function currentMember() {
     return state.name;
 }
 
+export function currentSeason() {
+    return state.season;
+}
+
 export async function showMember(name, season = state.season) {
-    const m = members.find(x => x.ingame_name.toLowerCase() === String(name).toLowerCase());
-    state = { name: m ? m.ingame_name : name, season: season ?? '' };
+    const m = findMember(members, name);
+    const applied = season === '' ? '' : resolveSeason(season, seasonList);
+    state = { name: m ? m.ingame_name : name, season: applied };
     q('.member-pick').value = m ? m.ingame_name : '';
     q('.member-season').value = state.season;
     writeHash();
+    const seq = ++requestSeq;
     if (!m) return message('No stats for that member.');
 
-    const seq = ++requestSeq;
     const res = await fetch(`/api/member/${m.id}${state.season ? `?season=${encodeURIComponent(state.season)}` : ''}`);
     if (seq !== requestSeq) return;
     if (!res.ok) return message('No stats for that member.');
@@ -98,7 +126,7 @@ function render() {
     q('.member-sub').textContent = bits.filter(Boolean).join(' · ');
 
     const afk = tiles.afk.now ? (tiles.afk.until ? `Until ${tiles.afk.until}` : 'Yes') : 'No';
-    const growthLabel = state.season ? 'Growth this season' : 'Growth, all scans';
+    const growthLabel = data.season ? 'Growth this season' : 'Growth, all scans';
     const tileHtml = [
         [fmtPower(tiles.power), tiles.powerRank ? `Power · #${tiles.powerRank} in guild` : 'Power'],
         [fmtSignedPower(tiles.growth), growthLabel],

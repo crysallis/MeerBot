@@ -10,7 +10,7 @@ import { initArena }      from './charts/arena.js';
 import { initSupArena }   from './charts/supremeArena.js';
 import { initLab }        from './charts/lab.js';
 import { initGuildDuel }  from './charts/guildDuel.js';
-import { initMember, showMember, memberHash, currentMember } from './charts/member.js';
+import { initMember, showMember, memberHash, currentMember, currentSeason, seasonFromHash, myName, whenReady } from './charts/member.js';
 import { getCSSVar } from './utils.js';
 import { presenceHtml } from '../../shared/dom.js';
 import { parseHash, buildHash, pickOption, rememberHash, takeRememberedHash } from './hashState.mjs';
@@ -107,25 +107,31 @@ async function boot() {
     });
 
     const myStats = document.getElementById('my-stats-btn');
-    if (me.memberId && me.ingameName) {
+    if (me.memberId) {
         myStats.classList.remove('hidden');
         myStats.addEventListener('click', async () => {
             if (initialized.member) {
                 await activateTab('member');
-                await showMember(me.ingameName);
+                await whenReady();
+                const name = myName();
+                if (name) await showMember(name);
             } else {
-                history.replaceState(null, '', buildHash({ tab: 'member', member: me.ingameName }));
+                history.replaceState(null, '', buildHash({ tab: 'member' }));
                 await activateTab('member', { fromHash: true });
             }
         });
     }
 
-    window.addEventListener('hashchange', () => {
+    window.addEventListener('hashchange', async () => {
         const h = parseHash(location.hash);
         if (!document.querySelector(`.tab[data-tab="${CSS.escape(h.tab || '')}"]`)) return;
         if (h.tab === 'member' && initialized.member) {
             activateTab('member', { fromHash: true });
-            if (h.member && h.member.toLowerCase() !== String(currentMember() ?? '').toLowerCase()) showMember(h.member, h.params.season === 'all' ? '' : h.params.season);
+            await whenReady();
+            const name = h.member ?? currentMember();
+            const season = seasonFromHash(h.params.season);
+            const sameName = String(name ?? '').toLowerCase() === String(currentMember() ?? '').toLowerCase();
+            if (name && (!sameName || season !== currentSeason())) showMember(name, season);
             return;
         }
         activateTab(h.tab, { fromHash: true });

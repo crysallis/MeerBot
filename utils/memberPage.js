@@ -11,11 +11,18 @@ function top10Average(values, { lowerIsBetter = false } = {}) {
 function seasonWindow(h, seasonId) {
     if (!Number.isInteger(seasonId)) return null;
     const row = h.prepare(`
-        SELECT MIN(s.scraped_at) AS first, MAX(s.scraped_at) AS last FROM snapshots s
+        SELECT MIN(s.scraped_at) AS first FROM snapshots s
         WHERE s.id IN (SELECT snapshot_id FROM member_snapshots WHERE season_id = ?)
     `).get(seasonId);
     if (!row?.first) return null;
-    return { from: row.first.slice(0, 10), to: row.last.slice(0, 10) };
+    const next = h.prepare(`
+        SELECT MIN(s.scraped_at) AS first FROM snapshots s
+        JOIN member_snapshots ms ON ms.snapshot_id = s.id
+        WHERE ms.season_id <> ? GROUP BY ms.season_id HAVING MIN(s.scraped_at) > ?
+        ORDER BY first LIMIT 1
+    `).get(seasonId, row.first);
+    const to = next ? new Date(Date.parse(next.first.slice(0, 10) + 'T00:00:00Z') - 864e5).toISOString().slice(0, 10) : '9999-12-31';
+    return { from: row.first.slice(0, 10), to };
 }
 
 function latestRankings(h, memberId) {
@@ -94,16 +101,18 @@ function dreamRealmSeries(h, memberId, win) {
     const rows = h.prepare(`
         SELECT ds.boss_name, ds.scan_date AS key, ds.member_id, ds.rank AS value
         FROM dream_realm_scores ds
-        LEFT JOIN dream_realm_bosses b ON b.name = ds.boss_name
         WHERE ds.rank IS NOT NULL AND ds.scan_date BETWEEN ? AND ?
-        ORDER BY COALESCE(b.sort_order, 999), ds.boss_name, ds.scan_date
+        ORDER BY COALESCE((SELECT MIN(b.sort_order) FROM dream_realm_bosses b WHERE b.name = ds.boss_name), 999), ds.boss_name, ds.scan_date
     `).all(...dateRange(win));
     const bosses = [...new Set(rows.map(r => r.boss_name))];
     return bosses.map(boss => ({ boss, ...seriesFrom(rows.filter(r => r.boss_name === boss), memberId, true) }));
 }
 
 function rankWithTop10(h, table, rank) {
-    const all = h.prepare(`SELECT rank FROM ${table} WHERE rank IS NOT NULL`).all().map(r => r.rank);
+    const all = h.prepare(`
+        SELECT t.rank FROM ${table} t JOIN members m ON m.id = t.member_id
+        WHERE t.rank IS NOT NULL AND m.active = 1 AND m.pending = 0
+    `).all().map(r => r.rank);
     return { rank, top10: top10Average(all, { lowerIsBetter: true }) };
 }
 
@@ -135,6 +144,7 @@ function memberPageData(h, memberId, { seasonId = null } = {}) {
     const rankings = latestRankings(h, m.id);
 
     return {
+        season,
         member: { id: m.id, name: m.ingame_name, warband: m.warband ?? null, linked: !!m.discord_id, firstSeen: m.first_seen?.slice(0, 10) ?? null },
         tiles: {
             power: latest?.power ?? null,
@@ -157,4 +167,8 @@ function memberPageData(h, memberId, { seasonId = null } = {}) {
     };
 }
 
-module.exports = { top10Average, seasonWindow, latestRankings, memberPageData };
+function seasonsWithData(h) {
+    return new Set(h.prepare('SELECT DISTINCT season_id FROM member_snapshots WHERE season_id IS NOT NULL').all().map(r => r.season_id));
+}
+
+module.exports = { top10Average, seasonWindow, latestRankings, memberPageData, seasonsWithData };

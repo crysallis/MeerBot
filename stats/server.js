@@ -9,7 +9,7 @@ const db        = require('../utils/db');
 const botConfig = require('../utils/botConfig');
 const { thresholdsFromConfig } = require('../utils/guildDuelLow');
 const { crestReport, damageReport } = require('../utils/guildDuelRows');
-const { memberPageData } = require('../utils/memberPage');
+const { memberPageData, seasonsWithData } = require('../utils/memberPage');
 const auth      = require('./auth');
 
 const PORT = process.env.STATS_PORT || 3002;
@@ -113,7 +113,8 @@ app.get('/api/power-history', (req, res) => {
 // added out of chronological order -- e.g. id 1 "Crown of Ashes" sorts near the end).
 app.get('/api/seasons', (req, res) => {
     try {
-        const seasons = db.prepare('SELECT id, name, active FROM ally_seasons ORDER BY "order"').all();
+        const withData = seasonsWithData(db);
+        const seasons = db.prepare('SELECT id, name, active FROM ally_seasons ORDER BY "order"').all().map(s => ({ ...s, hasData: withData.has(s.id) }));
         res.json({ seasons });
     } catch (err) {
         console.error('[stats] /api/seasons error:', err);
