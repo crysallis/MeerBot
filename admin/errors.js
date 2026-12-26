@@ -39,7 +39,7 @@ function errorHandler(err, req, res, next) {
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Request body is not valid JSON' });
     if (isUniqueViolation(err)) return res.status(400).json({ error: 'That already exists' });
     const status = Number.isInteger(err.status) && err.status >= 400 && err.status < 600 ? err.status : 500;
-    if (status >= 500) console.error(`[admin] ${req.method} ${req.path} failed:`, err.stack || err);
+    if (status >= 500) console.error('[admin] %s %s failed:', req.method, req.path, err.stack || err);
     res.status(status).json({ error: err.message || 'Something went wrong' });
 }
 
