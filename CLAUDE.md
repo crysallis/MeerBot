@@ -31,6 +31,7 @@ discord.js v14 · better-sqlite3 (WAL) · Express 5 · Vite + Tailwind v4 + Dais
 - **Judge tests on the exit code**, never through a pipe to grep or tail.
 - **Pre-push hook:** `githooks/pre-push` runs `npm test` and blocks a failing push. Enable once per clone with `git config core.hooksPath githooks`. It sets `TEST_SOURCE_DB` to the real `guild.db`, because `guild.test.db` in the test checkout lacks newer miner columns.
 - **Release:** the `release` project skill (`.claude/skills/release`) runs tests, builds, docs check, commit, push. `node scripts/release-check.js [base]` prints the builds and PM2 restarts the changed paths need.
+- **Installs:** `admin/` and `stats/` are npm workspaces: one `npm install` at the root, one `package-lock.json`. Never run `npm install` inside them. The root keeps `daisyui` because `shared/themes/*.css` resolves it from there.
 - **Builds:** `npm run build:admin` / `npm run build:stats` (root `npm run build` does both). A rebuilt dist is served on the next page load without a restart.
 - **Commits:** direct to `main` (branch only for big features). Message via a file and `git commit -F`, blank line before the `Co-Authored-By` trailer. Update the docs a change touches in the same commit (help.js for commands, this file for landmines, ARCHITECTURE.md for detail, README for user-facing behaviour).
 

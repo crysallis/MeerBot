@@ -73,7 +73,7 @@ function main() {
 	}
 	const plan = releasePlan(paths);
 	console.log(`Changed since ${base}: ${paths.length} file(s)`);
-	if (plan.install) console.log('Dependencies changed: npm install (and npm install --prefix admin / stats if theirs changed)');
+	if (plan.install) console.log('Dependencies changed: npm install at the root (admin and stats are workspaces, one install covers all three), then restart every process whose packages changed');
 	for (const b of plan.builds) console.log(`Build: npm run build:${b}`);
 	if (plan.ecosystem) console.log('ecosystem.config.js changed: a restart keeps the old app definitions; it applies when the apps are re-created from the file (see CLAUDE.md Deploy)');
 	if (plan.restarts.length) {

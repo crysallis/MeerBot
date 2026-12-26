@@ -3,6 +3,10 @@
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
+  "workspaces": [
+    "admin",
+    "stats"
+  ],
   "engines": {
     "node": ">=24"
   },
@@ -13,8 +17,8 @@
     "check-updates": "node scripts/check-updates.js",
     "refresh": "node scripts/list-channels.js && node scripts/list-roles.js && node scripts/sync-join-dates.js",
     "test": "node --test --test-global-setup=./test/setup.mjs",
-    "build:stats": "npm run build --prefix stats",
-    "build:admin": "npm run build --prefix admin",
+    "build:stats": "npm run build -w stats",
+    "build:admin": "npm run build -w admin",
     "build": "npm run build:stats && npm run build:admin"
   },
   "keywords": [],
