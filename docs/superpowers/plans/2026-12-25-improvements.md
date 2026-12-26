@@ -142,8 +142,20 @@ Today both watchdogs end the process with `os._exit(1)` and say nothing about wh
 ## Phase 7 · Website (E1, E3, E2, E4, E5)
 
 - A member page linked from `/member`, links from Discord, a Horn Rally tab, tabs and filters in the URL, and the Theme Preview tab out of the member site.
-- Done 2026-12-26: member page and My Stats (E1), Full stats buttons on `/member` and the weekly summary (E3), tabs and filters in the URL hash (E4), Theme Preview behind `?preview` (E5). E2 (Horn Rally tab) dropped: a temporary event. Design `docs/superpowers/specs/2026-12-26-member-page-design.md`, plan `docs/superpowers/plans/2026-12-26-member-page.md`.
+- Done 2026-12-26: member page and My Stats (E1), Full stats buttons on `/member` and the weekly summary (E3), tabs and filters in the URL (E4, moved from the hash to the query string the same day), Theme Preview behind `?preview` (E5). E2 (Horn Rally tab) dropped: a temporary event. Design `docs/superpowers/specs/2026-12-26-member-page-design.md`, plan `docs/superpowers/plans/2026-12-26-member-page.md`.
 
 ## Later
 
-A7 (after Phase 1's logs), A8 and A9 (with the OCR lab), F1, F2, E6, E7, B5, B6.
+A7 (after Phase 1's logs), A8 and A9 (with the OCR lab), F1, F2, E6, E7.
+
+## B6 · Plugins (done 2026-12-26)
+
+- Installed `session-report` (and `session-analyzer`); `context7` authenticated. Skipped `security-guidance` (an Opus review on every turn and commit) and the GitHub MCP (needs a token; `gh.exe` covers it).
+
+## B5 · Rules as hooks (next)
+
+- Not `hookify`: it runs `python3`, which on this machine is the Microsoft Store placeholder, and it only reads the `Bash` tool, not `PowerShell`. Build a project hook instead, like `~/.claude/hooks/block-probe-commands.py`: a script in `.claude/hooks/`, wired in `.claude/settings.json` (committed, so the test worktree gets it), on `PreToolUse` for `Bash|PowerShell|Edit|Write`. Call `python` or `node` explicitly, never `python3`.
+- Block: `node --test` without `--test-global-setup`; `npm install` inside `admin/` or `stats/`; `npm test` piped to `grep`/`tail`; `pm2 restart|start|stop`.
+- Warn: an em dash in the new text of an Edit/Write (`new_string`/`content` only, not the old text); a new `scripts/*.js` whose first require is not `withGuild` or that calls `process.exit`; `INSERT OR REPLACE` near `guild_duel_rankings`.
+- Too fuzzy for a pattern, stay as prose: `LIKE` vs `COLLATE NOCASE`, SQLite vs ISO timestamps.
+- Test the script with `npm test` (a node test that pipes sample hook JSON in and checks the exit code), and drop the matching CLAUDE.md lines only where the hook fully covers them.
