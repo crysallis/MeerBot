@@ -142,6 +142,7 @@ Today both watchdogs end the process with `os._exit(1)` and say nothing about wh
 ## Phase 7 · Website (E1, E3, E2, E4, E5)
 
 - A member page linked from `/member`, links from Discord, a Horn Rally tab, tabs and filters in the URL, and the Theme Preview tab out of the member site.
+- Done 2026-12-26: member page and My Stats (E1), Full stats buttons on `/member` and the weekly summary (E3), tabs and filters in the URL hash (E4), Theme Preview behind `?preview` (E5). E2 (Horn Rally tab) dropped: a temporary event. Design `docs/superpowers/specs/2026-12-26-member-page-design.md`, plan `docs/superpowers/plans/2026-12-26-member-page.md`.
 
 ## Later
 
