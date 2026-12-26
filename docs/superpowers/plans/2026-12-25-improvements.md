@@ -152,7 +152,11 @@ A7 (after Phase 1's logs), A8 and A9 (with the OCR lab), F1, F2, E6, E7.
 
 - Installed `session-report` (and `session-analyzer`); `context7` authenticated. Skipped `security-guidance` (an Opus review on every turn and commit) and the GitHub MCP (needs a token; `gh.exe` covers it).
 
-## B5 · Rules as hooks (next)
+## B5 · Rules as hooks (done 2026-12-26)
+
+- Built as `.claude/hooks/guard-rules.js` (Node) + committed `.claude/settings.json`, tests in `test/claude-hook.test.js` (59 cases). Verified live in both the Bash and PowerShell tools. Also blocks `pm2 reload` and covers `MultiEdit`. CLAUDE.md lost the "never bare `node --test`", "never through a pipe", and "never `npm install` inside them" prohibitions; the warn rules stay as prose because shell edits bypass Edit/Write. Detail in ARCHITECTURE.md Key Files.
+
+Original design notes:
 
 - Not `hookify`: it runs `python3`, which on this machine is the Microsoft Store placeholder, and it only reads the `Bash` tool, not `PowerShell`. Build a project hook instead, like `~/.claude/hooks/block-probe-commands.py`: a script in `.claude/hooks/`, wired in `.claude/settings.json` (committed, so the test worktree gets it), on `PreToolUse` for `Bash|PowerShell|Edit|Write`. Call `python` or `node` explicitly, never `python3`.
 - Block: `node --test` without `--test-global-setup`; `npm install` inside `admin/` or `stats/`; `npm test` piped to `grep`/`tail`; `pm2 restart|start|stop`.

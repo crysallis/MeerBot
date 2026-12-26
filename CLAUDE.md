@@ -27,12 +27,12 @@ Keeping it small: a new file, command or table gets ONE short line here (only if
 
 discord.js v14 · better-sqlite3 (WAL) · Express 5 · Vite + Tailwind v4 + DaisyUI v5 (admin and stats sites) · PM2 · Node 24 LTS (installed from the nodejs.org MSI; no nvm, an nvm-windows attempt once removed Node)
 
-- **Tests:** `npm test` (`node --test --test-global-setup=./test/setup.mjs`). The global setup copies the source DB (`TEST_SOURCE_DB`, else `GUILD_DB_PATH`, else `../AFKDataMining/guild.db`) to a temp file with `VACUUM INTO`, blanks relay webhook credentials, sets placeholder `ANTHROPIC_API_KEY`/`DISCORD_TOKEN`, and deletes the copy afterwards, so the suite never touches the live DB, Claude or Discord (`test/isolation.test.js` guards this). One file: `npm test -- path/to/file.test.js`. Never bare `node --test file`, which skips the setup and hits the live DB. It must be `--test-global-setup`, not `--import` (on Node 24 `--import` runs only in each child).
-- **Judge tests on the exit code**, never through a pipe to grep or tail.
+- **Tests:** `npm test` (`node --test --test-global-setup=./test/setup.mjs`). The global setup copies the source DB (`TEST_SOURCE_DB`, else `GUILD_DB_PATH`, else `../AFKDataMining/guild.db`) to a temp file with `VACUUM INTO`, blanks relay webhook credentials, sets placeholder `ANTHROPIC_API_KEY`/`DISCORD_TOKEN`, and deletes the copy afterwards, so the suite never touches the live DB, Claude or Discord (`test/isolation.test.js` guards this). One file: `npm test -- path/to/file.test.js`. The setup flag must be `--test-global-setup`, not `--import` (on Node 24 `--import` runs only in each child). Judge tests on the exit code.
+- **Guard hook:** `.claude/hooks/guard-rules.js` (wired in `.claude/settings.json`) blocks bare `node --test`, `npm install` inside `admin/`/`stats/`, test output piped into a filter, and `pm2 restart|start|stop`; it warns on em dashes, new scripts without `withGuild` first or with `process.exit`, and `INSERT OR REPLACE` near `guild_duel_rankings`. Shell edits (sed, heredocs) skip its Edit/Write warnings, so the prose rules still stand. Detail in ARCHITECTURE.md.
 - **CI:** `.github/workflows/test.yml` (Windows, Node 24, Python 3.14) runs on each push to main and each PR: checks out the miner, builds a schema-only DB with `scripts/build-test-db.js <minerDir> <out>` (miner `init_db()` plus `utils/db.js`, no rows, refuses an existing file), runs `npm test` on it, then builds both sites. No secrets in GitHub. Tests must therefore pass on an empty DB: never depend on real rows.
 - **Pre-push hook:** `githooks/pre-push` runs `npm test` and blocks a failing push. Enable once per clone with `git config core.hooksPath githooks`. It sets `TEST_SOURCE_DB` to the real `guild.db`, because `guild.test.db` in the test checkout lacks newer miner columns.
 - **Release:** the `release` project skill (`.claude/skills/release`) runs tests, builds, docs check, commit, push. `node scripts/release-check.js [base]` prints the builds and PM2 restarts the changed paths need.
-- **Installs:** `admin/` and `stats/` are npm workspaces: one `npm install` at the root, one `package-lock.json`. Never run `npm install` inside them. The root keeps `daisyui` because `shared/themes/*.css` resolves it from there.
+- **Installs:** `admin/` and `stats/` are npm workspaces: one `npm install` at the root (`-w admin` to add to one), one `package-lock.json`. The root keeps `daisyui` because `shared/themes/*.css` resolves it from there.
 - **Builds:** `npm run build:admin` / `npm run build:stats` (root `npm run build` does both). A rebuilt dist is served on the next page load without a restart.
 - **Commits:** direct to `main` (branch only for big features). Message via a file and `git commit -F`, blank line before the `Co-Authored-By` trailer. Update the docs a change touches in the same commit (help.js for commands, this file for landmines, ARCHITECTURE.md for detail, README for user-facing behaviour).
 
@@ -41,7 +41,7 @@ discord.js v14 · better-sqlite3 (WAL) · Express 5 · Vite + Tailwind v4 + Dais
 pm2 restart meerbot --update-env
 pm2 logs meerbot --lines 20 --nostream
 ```
-`DEV_REGISTER=true` in .env auto-registers slash commands on every startup. PM2 needs elevation: hand the user the restart command rather than running it.
+`DEV_REGISTER=true` in .env auto-registers slash commands on every startup. PM2 needs elevation: hand the user the command.
 
 Start bot + admin panel + stats (first time or after `ecosystem.config.js` changes):
 ```
