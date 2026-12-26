@@ -12,6 +12,7 @@ import { initLab }        from './charts/lab.js';
 import { initGuildDuel }  from './charts/guildDuel.js';
 import { getCSSVar } from './utils.js';
 import { presenceHtml } from '../../shared/dom.js';
+import { parseHash, buildHash, pickOption, rememberHash, takeRememberedHash } from './hashState.mjs';
 
 function updateChartTheme() {
     const gridColor = getCSSVar('--color-base-content');
@@ -54,10 +55,13 @@ const initialized = {};
 async function boot() {
     const res = await fetch('/auth/me');
     if (!res.ok) {
+        rememberHash(sessionStorage, location.hash);
         document.getElementById('login-overlay').classList.remove('hidden');
         return;
     }
     me = await res.json();
+    const remembered = takeRememberedHash(sessionStorage);
+    if (!location.hash && remembered) history.replaceState(null, '', remembered);
 
     const nameEl   = document.getElementById('user-name');
     const igEl     = document.getElementById('user-ingame');
@@ -82,14 +86,45 @@ async function boot() {
         location.reload();
     });
 
+    if (!new URLSearchParams(location.search).has('preview')) {
+        document.querySelector('.tab[data-tab="preview"]')?.remove();
+        document.getElementById('tab-preview')?.remove();
+    }
+
     document.querySelectorAll('.tab').forEach(btn => {
         btn.addEventListener('click', () => activateTab(btn.dataset.tab));
+    });
+    document.querySelectorAll('.tab-content').forEach(section => {
+        section.addEventListener('change', e => {
+            const el = e.target;
+            if (el.tagName !== 'SELECT' || !el.id) return;
+            const name = section.id.replace(/^tab-/, '');
+            const h = parseHash(location.hash);
+            const params = h.tab === name ? h.params : {};
+            history.replaceState(null, '', buildHash({ tab: name, member: h.tab === name ? h.member : null, params: { ...params, [el.id]: el.value } }));
+        });
     });
 
     loadPresence();
     setInterval(loadPresence, 45000);
 
-    activateTab('overview');
+    const start = parseHash(location.hash).tab;
+    activateTab(document.querySelector(`.tab[data-tab="${CSS.escape(start || '')}"]`) ? start : 'overview', { fromHash: true });
+}
+
+function selectParams(name) {
+    return Object.fromEntries([...document.querySelectorAll(`#tab-${name} select[id]`)].map(sel => [sel.id, sel.value]));
+}
+
+function applyHashToSelects(name) {
+    const h = parseHash(location.hash);
+    if (h.tab !== name) return;
+    document.querySelectorAll(`#tab-${name} select[id]`).forEach(sel => {
+        const value = pickOption([...sel.options].map(o => o.value), h.params[sel.id]);
+        if (value === null || value === sel.value) return;
+        sel.value = value;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+    });
 }
 
 async function loadPresence() {
@@ -100,7 +135,10 @@ async function loadPresence() {
     if (el) el.innerHTML = presenceHtml(data);
 }
 
-async function activateTab(name) {
+async function activateTab(name, { fromHash = false } = {}) {
+    const current = parseHash(location.hash);
+    if (!fromHash && current.tab !== name) history.replaceState(null, '', buildHash({ tab: name, params: initialized[name] ? selectParams(name) : {} }));
+    else if (!current.tab) history.replaceState(null, '', buildHash({ tab: name }));
     document.querySelectorAll('.tab').forEach(b =>
         b.classList.toggle('active', b.dataset.tab === name)
     );
@@ -121,6 +159,7 @@ async function activateTab(name) {
         if (name === 'lab')        await initLab(me);
         if (name === 'guildduel')  await initGuildDuel(me);
         // preview tab is static HTML · no async init needed
+        if (fromHash) applyHashToSelects(name);
         updateChartTheme();
     } catch (err) {
         console.error('[stats] init error for tab:', name, err);
