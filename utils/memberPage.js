@@ -78,6 +78,25 @@ function powerSeries(h, memberId, seasonId) {
     return { ...series, labels: series.labels.map(k => labelOf.get(k)) };
 }
 
+function snapshotHistory(h, memberId, seasonId) {
+    const filter = Number.isInteger(seasonId) ? 'AND ms.snapshot_id IN (SELECT snapshot_id FROM member_snapshots WHERE season_id = ?)' : '';
+    const rows = h.prepare(`
+        SELECT substr(s.scraped_at, 1, 10) AS date, ms.combat_power_value AS power, ms.last_active AS lastActive,
+               CASE WHEN ms.combat_power_value IS NULL THEN NULL ELSE 1 + (
+                   SELECT COUNT(*) FROM member_snapshots o
+                   WHERE o.snapshot_id = ms.snapshot_id AND o.combat_power_value > ms.combat_power_value
+               ) END AS rank
+        FROM member_snapshots ms JOIN snapshots s ON s.id = ms.snapshot_id
+        WHERE ms.member_id = ? ${filter}
+        ORDER BY s.scraped_at DESC, s.id DESC
+    `).all(memberId, ...(filter ? [seasonId] : []));
+    return rows.map((r, i) => {
+        const older = rows[i + 1];
+        const change = older && r.power != null && older.power != null ? r.power - older.power : null;
+        return { date: r.date, power: r.power, change, rank: r.rank, lastActive: r.lastActive ?? null };
+    });
+}
+
 function duelSeries(h, memberId, column, win) {
     const where = column === 'crests' ? 'crests IS NOT NULL' : 'damage > 0';
     const rows = h.prepare(`
@@ -132,11 +151,15 @@ function memberPageData(h, memberId, { seasonId = null } = {}) {
         JOIN snapshots s ON s.id = ms.snapshot_id
         WHERE ms.member_id = ? ORDER BY s.scraped_at DESC, s.id DESC LIMIT 1
     `).get(m.id);
-    const ranked = h.prepare(`
-        SELECT ms.member_id FROM member_snapshots ms JOIN members m ON m.id = ms.member_id
-        WHERE ms.snapshot_id = ? AND m.active = 1 AND m.pending = 0
-        ORDER BY ms.combat_power_value DESC
-    `).all(latestSnap).map(r => r.member_id);
+    const powerRank = h.prepare(`
+        SELECT 1 + (
+            SELECT COUNT(*) FROM member_snapshots o JOIN members om ON om.id = o.member_id
+            WHERE o.snapshot_id = ms.snapshot_id AND om.active = 1 AND om.pending = 0
+              AND o.combat_power_value > ms.combat_power_value
+        ) AS rank
+        FROM member_snapshots ms
+        WHERE ms.snapshot_id = ? AND ms.member_id = ? AND ms.combat_power_value IS NOT NULL
+    `).get(latestSnap, m.id)?.rank ?? null;
     const afk = h.prepare('SELECT return_date FROM member_afk WHERE member_id = ?').get(m.id);
 
     const power = powerSeries(h, m.id, season);
@@ -148,7 +171,7 @@ function memberPageData(h, memberId, { seasonId = null } = {}) {
         member: { id: m.id, name: m.ingame_name, warband: m.warband ?? null, linked: !!m.discord_id, firstSeen: m.first_seen?.slice(0, 10) ?? null },
         tiles: {
             power: latest?.power ?? null,
-            powerRank: ranked.includes(m.id) ? ranked.indexOf(m.id) + 1 : null,
+            powerRank,
             growth: owned.length >= 2 ? owned.at(-1) - owned[0] : null,
             lastActive: latest?.last_active ?? null,
             afk: { now: !!afk, until: afk?.return_date ?? null },
@@ -158,6 +181,7 @@ function memberPageData(h, memberId, { seasonId = null } = {}) {
         damage: duelSeries(h, m.id, 'damage', win),
         supremeArena: supremeArenaSeries(h, m.id, win),
         dreamRealm: dreamRealmSeries(h, m.id, win),
+        history: snapshotHistory(h, m.id, season),
         rankings: {
             arena: rankWithTop10(h, 'arena_rankings', rankings.arena),
             honor: rankWithTop10(h, 'honor_duel_rankings', rankings.honor),

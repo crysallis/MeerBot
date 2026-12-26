@@ -198,3 +198,29 @@ test('the reply says which season was applied', () => {
 test('seasonsWithData lists only seasons that have snapshots', () => {
     assert.deepEqual([...seasonsWithData(memDb())].sort(), [7, 8]);
 });
+
+test('snapshot history lists each scan newest first with change, rank at that scan and last active', () => {
+    const h = memDb();
+    assert.deepEqual(memberPageData(h, 2).history, [
+        { date: '2026-11-16', power: 2300, change: 200, rank: 11, lastActive: 'Online' },
+        { date: '2026-11-09', power: 2100, change: 100, rank: 11, lastActive: 'Online' },
+        { date: '2026-11-02', power: 2000, change: null, rank: 11, lastActive: 'Online' },
+    ]);
+});
+
+test('snapshot history follows the season and gives a first scan no change', () => {
+    const h = memDb();
+    assert.deepEqual(memberPageData(h, 1, { seasonId: 7 }).history, [
+        { date: '2026-11-09', power: 1100, change: null, rank: 12, lastActive: 'Online' },
+    ]);
+    assert.deepEqual(memberPageData(h, 1, { seasonId: 8 }).history.map(r => r.date), ['2026-11-16']);
+});
+
+test('tied power shares a rank, on the tile and in the history', () => {
+    const h = memDb();
+    h.prepare('UPDATE member_snapshots SET combat_power_value = 12300 WHERE snapshot_id = 3 AND member_id IN (11, 12)').run();
+    const d = memberPageData(h, 11);
+    assert.equal(d.tiles.powerRank, 1);
+    assert.equal(d.history[0].rank, 1);
+    assert.equal(memberPageData(h, 12).tiles.powerRank, 1);
+});

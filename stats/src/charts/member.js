@@ -136,6 +136,7 @@ function render() {
     lineCard('crests', data.crests, { fmt: fmtCount });
     lineCard('damage', data.damage, { fmt: v => (v == null ? '·' : formatDamage(v)) });
     lineCard('supremeArena', data.supremeArena, { fmt: fmtRank, reverse: true });
+    renderHistory();
 
     const boss = q('.member-boss');
     const keep = boss.value;
@@ -145,6 +146,27 @@ function render() {
     boss.classList.toggle('hidden', !data.dreamRealm.length);
     renderDreamRealm();
     renderRankings();
+}
+
+function renderHistory() {
+    const rows = data.history ?? [];
+    const box = q('.member-history');
+    box.querySelector('.member-empty').classList.toggle('hidden', rows.length > 0);
+    box.querySelector('.member-history-scroll').classList.toggle('hidden', rows.length === 0);
+    const tbody = box.querySelector('tbody');
+    tbody.innerHTML = '';
+    for (const r of rows) {
+        const tr = document.createElement('tr');
+        const change = r.change == null ? '·' : r.change === 0 ? '0' : fmtSignedPower(r.change);
+        const cells = [r.date, fmtPower(r.power), change, fmtRank(r.rank), r.lastActive ?? '·'];
+        cells.forEach((text, i) => {
+            const td = document.createElement('td');
+            td.textContent = text;
+            if (i === 2 && r.change) td.className = r.change > 0 ? 'up' : 'down';
+            tr.append(td);
+        });
+        tbody.append(tr);
+    }
 }
 
 function renderDreamRealm() {

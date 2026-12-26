@@ -390,3 +390,10 @@ canvas { max-height: 400px; }
 .member-rankings td { padding: .35rem .25rem; border-bottom: 1px solid var(--color-base-300); }
 .member-afkstages { margin-top: .75rem; font-size: .9rem; color: var(--color-base-content); }
 @media (max-width: 480px) { .member-grid { grid-template-columns: 1fr; } }
+.member-history { margin-top: 1rem; }
+.member-history-scroll { max-height: 26rem; overflow-y: auto; }
+.member-history table { width: 100%; font-size: .9rem; border-collapse: collapse; color: var(--color-base-content); }
+.member-history th { position: sticky; top: 0; background: var(--color-base-100); text-align: left; font-weight: 600; padding: .35rem .25rem; border-bottom: 1px solid var(--color-base-300); }
+.member-history td { padding: .35rem .25rem; border-bottom: 1px solid var(--color-base-300); }
+.member-history .up { color: var(--color-success); }
+.member-history .down { color: var(--color-error); }
