@@ -30,7 +30,7 @@ const fmtAvgRank = v => (v == null ? '·' : `#${v.toFixed(1)}`);
 const fmtCount = v => (v == null ? '·' : Math.round(v).toLocaleString());
 
 export function memberHash() {
-    return buildHash({ tab: 'member', member: state.name, params: { season: state.season } });
+    return buildHash({ tab: 'member', member: state.name, params: { season: state.season || 'all' } });
 }
 
 function writeHash() {
@@ -57,7 +57,8 @@ export async function initMember(me, { name = null, season = null } = {}) {
     seasonSel.append(new Option('All seasons', ''));
     for (const s of seasons) seasonSel.append(new Option(s.name, String(s.id)));
     const active = seasons.find(s => s.active);
-    const wanted = season != null && [...seasonSel.options].some(o => o.value === season) ? season : (active ? String(active.id) : '');
+    const fromHash = season === 'all' ? '' : season;
+    const wanted = fromHash != null && [...seasonSel.options].some(o => o.value === fromHash) ? fromHash : (active ? String(active.id) : '');
     seasonSel.value = wanted;
 
     pick.addEventListener('change', () => pick.value && showMember(pick.value, seasonSel.value));
@@ -67,6 +68,10 @@ export async function initMember(me, { name = null, season = null } = {}) {
     const start = name ?? me?.ingameName ?? null;
     if (start) await showMember(start, wanted);
     else message('Pick a member to see their stats.');
+}
+
+export function currentMember() {
+    return state.name;
 }
 
 export async function showMember(name, season = state.season) {
@@ -169,7 +174,7 @@ function lineCard(key, series, { fmt, reverse = false }) {
             },
             scales: {
                 x: { ticks: { color: tick }, grid: { color: tick } },
-                y: { reverse, ticks: { color: tick, callback: v => fmt(v) }, grid: { color: tick } },
+                y: { reverse, min: reverse ? 1 : undefined, ticks: { color: tick, callback: v => fmt(v) }, grid: { color: tick } },
             },
         },
     });

@@ -10,7 +10,7 @@ import { initArena }      from './charts/arena.js';
 import { initSupArena }   from './charts/supremeArena.js';
 import { initLab }        from './charts/lab.js';
 import { initGuildDuel }  from './charts/guildDuel.js';
-import { initMember, showMember, memberHash } from './charts/member.js';
+import { initMember, showMember, memberHash, currentMember } from './charts/member.js';
 import { getCSSVar } from './utils.js';
 import { presenceHtml } from '../../shared/dom.js';
 import { parseHash, buildHash, pickOption, rememberHash, takeRememberedHash } from './hashState.mjs';
@@ -119,6 +119,18 @@ async function boot() {
             }
         });
     }
+
+    window.addEventListener('hashchange', () => {
+        const h = parseHash(location.hash);
+        if (!document.querySelector(`.tab[data-tab="${CSS.escape(h.tab || '')}"]`)) return;
+        if (h.tab === 'member' && initialized.member) {
+            activateTab('member', { fromHash: true });
+            if (h.member && h.member.toLowerCase() !== String(currentMember() ?? '').toLowerCase()) showMember(h.member, h.params.season === 'all' ? '' : h.params.season);
+            return;
+        }
+        activateTab(h.tab, { fromHash: true });
+        if (initialized[h.tab]) applyHashToSelects(h.tab);
+    });
 
     loadPresence();
     setInterval(loadPresence, 45000);
